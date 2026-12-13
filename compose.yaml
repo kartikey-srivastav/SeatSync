@@ -1,5 +1,14 @@
 name: seatsync-postgres
 services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   postgres:
     build: ./postgres
     environment:
@@ -21,6 +30,8 @@ services:
     environment:
       TZ: Asia/Kolkata
       SERVER_PORT: 8081
+      REDIS_HOST: redis
+      LIVE_ORIGINS: ${LIVE_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8084,http://127.0.0.1:8084}
       DB_URL: jdbc:postgresql://postgres:5432/seatsync
       DB_USERNAME: movie_app
       DB_PASSWORD: ${DB_PASSWORD:-movie_app_dev_only}

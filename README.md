@@ -5,7 +5,7 @@
 
 ### A cinematic full-stack movie booking experience
 
-[![CI](https://github.com/Sai-Srinivas-P/DIGITAL-MOVIE-TICKET-PORTAL/actions/workflows/ci.yml/badge.svg)](https://github.com/Sai-Srinivas-P/DIGITAL-MOVIE-TICKET-PORTAL/actions/workflows/ci.yml)
+[![CI](https://github.com/kartikey-srivastav/SeatSync/actions/workflows/ci.yml/badge.svg)](https://github.com/kartikey-srivastav/SeatSync/actions/workflows/ci.yml)
 ![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-6DB33F?logo=springboot&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
@@ -71,8 +71,8 @@ The theater marquee above animates its lights and title. This gallery moves **fr
 | 🔒 Concurrency protection | Pessimistic database row locks within transactions, plus uniqueness constraints, protect seats under simultaneous requests. |
 | 🗃️ Schema migrations | Flyway manages versioned PostgreSQL schema and initial sample data. Hibernate validates the schema on startup. |
 | 📘 API documentation | OpenAPI/Swagger UI documents the REST API. |
-| 🐳 Local environment | Docker Compose starts PostgreSQL, the Spring Boot API, and the built frontend. |
-| 🧪 Automated checks | JUnit 5, Spring Boot Test, Mockito, and a PostgreSQL Testcontainers concurrency/schedule test. |
+| 🐳 Local environment | Docker Compose starts PostgreSQL, Redis, the Spring Boot API, and the built frontend. |
+| 🧪 Automated checks | JUnit 5, Spring Boot Test, Mockito, and PostgreSQL and Redis Testcontainers, two running API instances, and Node seat-feed tests. |
 | ⚙️ Continuous integration | GitHub Actions verifies the backend and builds the frontend on pushes and pull requests. |
 
 ## 🧰 Technology Stack
@@ -82,6 +82,7 @@ The theater marquee above animates its lights and title. This gallery moves **fr
 | Language/runtime | Java 21 |
 | Backend | Spring Boot 4.1.1, Spring Web MVC, Spring Security, JWT, Spring Data JPA, Hibernate |
 | Database | PostgreSQL 16 |
+| Live availability | Spring WebSocket and Redis 7 Pub/Sub |
 | Database migrations | Flyway |
 | API docs | springdoc OpenAPI / Swagger UI |
 | Frontend | React 19, TypeScript 5.9, Vite 7, Tailwind CSS 4 |
@@ -98,6 +99,9 @@ flowchart LR
     API --> Security["Spring Security · JWT"]
     API --> Booking["Booking service · transactions"]
     Booking -->|row locks + constraints| DB[("PostgreSQL 16")]
+    Booking -->|after commit| Redis[(Redis Pub/Sub)]
+    Redis -->|availability hints| Servers[Spring WebSocket endpoints]
+    Servers -->|show-specific updates via Nginx| Browser
     API --> Flyway["Flyway migrations"]
     API --> Swagger["OpenAPI / Swagger UI"]
     Tests["JUnit + Testcontainers"] --> API
@@ -112,6 +116,16 @@ flowchart LR
 4. On success, a five-minute hold token is returned. The backend remains the source of truth.
 5. The user confirms before expiry. The transaction creates a booking, links the booking seats, and marks the seats booked.
 6. Any competing request for those same seats is rejected; unique constraints provide an additional integrity guard.
+
+### Live seat availability
+
+An open seat map subscribes to `/ws/shows/{showtimeId}` through Nginx or the Vite development proxy. This public, receive-only socket accepts anonymous viewers. Switching shows closes the previous subscription. Clients use the existing `GET /api/shows/{showtimeId}/seats` response for all displayed availability.
+
+After a hold, release, or first confirmation commits, the API queues a notice on Redis channel `seatsync.availability.v1`. Each listening instance forwards the notice to viewers of that show. The payload contains only `showtimeId`, `seats`, `type` and an opaque UUID `revision`. Duplicate and reordered notices trigger fresh reads. Retry confirmations and no-op releases produce no new availability event.
+
+Delivery is best effort. A process exit after commit, a full publisher queue, a disconnected subscriber or a Redis outage can lose a notice. The socket sends `READY` on connection and a broker heartbeat signals live delivery. The client reconciles when the connection returns, the tab becomes visible, and periodically while visible (about 45 seconds live, 12 seconds in fallback, with jitter). Requests for the same show are coalesced. An invalidation during a fetch schedules another read before the result is displayed.
+
+Snapshots include an optional `X-Seat-Refresh-After-Ms` header for the nearest active hold expiry. A visible tab schedules one read at that deadline. PostgreSQL enforces expiry during booking operations. This mechanism requires no cleanup job or inventory writes. Checkout remains available through REST while Redis is down.
 
 ## ✅ Prerequisites
 
@@ -143,8 +157,8 @@ These commands are for **Windows PowerShell**. The equivalent Docker commands al
 ### 1. Clone the repository
 
 ```powershell
-git clone https://github.com/Sai-Srinivas-P/DIGITAL-MOVIE-TICKET-PORTAL.git
-cd DIGITAL-MOVIE-TICKET-PORTAL
+git clone https://github.com/kartikey-srivastav/SeatSync.git
+cd SeatSync
 ```
 
 ### 2. Create your local environment file
@@ -284,6 +298,7 @@ From the `frontend` directory:
 
 ```powershell
 npm ci
+npm test
 npm run build
 ```
 
@@ -295,6 +310,8 @@ The root `.env.example` lists the variables consumed by Docker Compose:
 
 | Variable | Purpose | Development note |
 |---|---|---|
+| `LIVE_ORIGINS` | Comma-separated frontend origins for WebSocket and REST access | Defaults to localhost and 127.0.0.1 on ports 5173 and 8084 |
+| `REDIS_HOST`, `REDIS_PORT` | Broker for a directly launched API | Defaults to localhost:6379. Compose uses redis:6379 on its internal network and publishes no Redis host port. |
 | `DB_PASSWORD` | Password for the `movie_app` database user | Must match between PostgreSQL and the API |
 | `JWT_SECRET` | Signs JWT authentication tokens | Use a newly generated secret outside local development |
 | `DEMO_SCHEDULE_ENABLED` | Enables rolling demo showtime generation | `true` for the sample catalogue |
@@ -329,7 +346,7 @@ cd backend
 ./mvnw -B verify
 ```
 
-`verify` compiles the API, compiles the tests, and runs the tests. The Testcontainers integration test starts a disposable PostgreSQL 16 container, so Docker must be available. Look for `BUILD SUCCESS` and inspect the test summary for failures or skipped tests.
+`verify` compiles the API, compiles the tests, and runs the tests. The Testcontainers suite starts disposable PostgreSQL 16 and Redis 7 containers, so Docker must be available. Look for `BUILD SUCCESS` and inspect the test summary for failures or skipped tests.
 
 To print the local test summaries in PowerShell:
 
@@ -345,12 +362,13 @@ The PostgreSQL integration tests cover the rolling cinema-local schedule, the 80
 ```powershell
 cd frontend
 npm ci
+npm test
 npm run build
 ```
 
 ### GitHub Actions
 
-[View workflow runs](https://github.com/Sai-Srinivas-P/DIGITAL-MOVIE-TICKET-PORTAL/actions). CI uses Java 21 and Node.js 22. It runs backend Maven verification (including PostgreSQL through Testcontainers) and builds the React frontend for each push and pull request.
+[View workflow runs](https://github.com/kartikey-srivastav/SeatSync/actions). CI uses Java 21 and Node.js 22. It runs backend Maven verification (including PostgreSQL and Redis through Testcontainers), tests the seat feed and builds the React frontend for each push and pull request.
 
 ## 🗂️ Project Structure
 
@@ -394,7 +412,7 @@ DIGITAL-MOVIE-TICKET-PORTAL/
 │       ├── theater-marquee.svg        # Animated theater-style title
 │       └── cinema-showcase.svg        # Left-to-right animated UI flow
 ├── .env.example                       # Safe-to-commit development template
-├── compose.yaml                       # PostgreSQL + backend + frontend
+├── compose.yaml                       # PostgreSQL + Redis + backend + frontend
 └── README.md
 ```
 

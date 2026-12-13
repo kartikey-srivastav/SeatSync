@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+
+import { openSeatFeed, type Seat, type FeedStatus } from './seatFeed'
 
 type Movie = { id: number; title: string; genre: string; runtimeMinutes: number; rating: string; language: string; synopsis: string; posterTheme: string }
 type Showtime = { id: number; movieId: number; movieTitle: string; startsAt: string; venue: string; screenName: string }
-type Seat = { id: number; label: string; row: string; number: number; status: 'AVAILABLE' | 'HELD' | 'BOOKED'; price: number }
 type User = { id: number; name: string; email: string }
 type AuthResponse = { token: string; tokenType: string; expiresInSeconds: number; user: User }
 type Hold = { holdToken: string; seats: string[]; expiresAt: string; holdDurationSeconds: number }
@@ -64,9 +65,38 @@ export default function App() {
     } finally { setLoading(false) }
   }, [])
 
-  const refreshSeats = useCallback(async (showtimeId: number) => {
-    try { setSeats(await api<Seat[]>(`/shows/${showtimeId}/seats`)); setError('') }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not load the seat map.') }
+  const feed = useRef<(ReturnType<typeof openSeatFeed> & { show: number }) | null>(null)
+  const [feedStatus, setFeedStatus] = useState<FeedStatus>('Connecting')
+  const [snapshotError, setSnapshotError] = useState(false)
+  const showId = activePage === 'discover' ? activeShow?.id : undefined
+  useLayoutEffect(() => {
+    if (!showId) return
+    setSnapshotError(false)
+    const base = new URL(API_BASE, window.location.href)
+    const url = new URL('/ws/shows/' + showId, base)
+    url.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
+    const subscription = openSeatFeed(showId, {
+      connect: () => new WebSocket(url),
+      visibility: document,
+      status: setFeedStatus,
+      error: () => setSnapshotError(true),
+      load: async signal => {
+        const response = await fetch(API_BASE + '/shows/' + showId + '/seats', { signal, cache: 'no-store' })
+        if (!response.ok) throw new Error('Seat map unavailable')
+        const delay = response.headers.get('X-Seat-Refresh-After-Ms')
+        return { seats: await response.json() as Seat[], refreshAfterMs: delay === null ? null : Number(delay) }
+      },
+      display: rows => {
+        setSeats(rows)
+        setSnapshotError(false)
+        setPicked(current => current.filter(label => rows.some(seat => seat.label === label && seat.status === 'AVAILABLE')))
+      },
+    })
+    feed.current = { ...subscription, show: showId }
+    return () => { feed.current = null; subscription.close() }
+  }, [showId])
+  const refreshSeats = useCallback(async (id: number) => {
+    if (feed.current?.show === id) await feed.current.refresh()
   }, [])
 
   const refreshBookings = useCallback(async (authToken?: string) => {
@@ -78,6 +108,9 @@ export default function App() {
   useEffect(() => {
     if (selectedMovie) document.getElementById('show-picker')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [selectedMovie])
+  useEffect(() => {
+    if (activeShow) document.getElementById('seat-picker')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [activeShow])
   useEffect(() => {
     if (!hold) { setSecondsLeft(0); return }
     const update = () => setSecondsLeft(Math.max(0, Math.ceil((new Date(hold.expiresAt).getTime() - Date.now()) / 1000)))
@@ -107,10 +140,10 @@ export default function App() {
     setSelectedMovie(movie); setActiveShow(null); setSeats([]); setPicked([]); setHold(null); setError('')
   }
 
-  async function chooseShow(show: Showtime) {
+  function chooseShow(show: Showtime) {
+    if (show.id === activeShow?.id) return
+    setSeats([])
     setActiveShow(show); setPicked([]); setHold(null); setError('')
-    await refreshSeats(show.id)
-    document.getElementById('seat-picker')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   function toggleSeat(seat: Seat) {
@@ -121,12 +154,15 @@ export default function App() {
   async function createHold(authToken = token) {
     if (!activeShow || picked.length === 0) return
     if (!authToken) { setPendingHold(true); setAuthMode('login'); setAuthOpen(true); return }
+    const origin = feed.current
     setBusy(true); setError('')
     try {
       const newHold = await api<Hold>(`/shows/${activeShow.id}/holds`, { method: 'POST', body: JSON.stringify({ seats: picked }) }, authToken)
+      if (feed.current !== origin) return
       setHold(newHold); setToast(`Seats ${newHold.seats.join(', ')} are held for five minutes.`)
       await refreshSeats(activeShow.id)
     } catch (e) {
+      if (feed.current !== origin) return
       setError(e instanceof Error ? e.message : 'Could not hold these seats.')
       await refreshSeats(activeShow.id)
     } finally { setBusy(false) }
@@ -148,26 +184,32 @@ export default function App() {
 
   async function releaseHold() {
     if (!hold || !token) return
+    const origin = feed.current
     setBusy(true); setError('')
     try {
       await api<void>(`/holds/${hold.holdToken}`, { method: 'DELETE' }, token)
+      if (feed.current !== origin) return
       setHold(null); setPicked([]); setToast('Your seats have been released.')
       if (activeShow) await refreshSeats(activeShow.id)
     } catch (e) {
+      if (feed.current !== origin) return
       setError(e instanceof Error ? e.message : 'Could not release these seats.')
     } finally { setBusy(false) }
   }
 
   async function confirmBooking() {
     if (!hold || !token) return
+    const origin = feed.current
     setBusy(true); setError('')
     try {
       const booking = await api<Booking>('/holds/confirm', { method: 'POST', body: JSON.stringify({ holdToken: hold.holdToken }) }, token)
+      if (feed.current !== origin) return
       setHold(null); setPicked([]); setToast(`Booking confirmed · ${booking.bookingCode}`)
       if (activeShow) await refreshSeats(activeShow.id)
       await refreshBookings(token)
       setActivePage('tickets')
     } catch (e) {
+      if (feed.current !== origin) return
       setError(e instanceof Error ? e.message : 'Could not confirm your booking.')
       if (activeShow) await refreshSeats(activeShow.id)
     } finally { setBusy(false) }
@@ -238,7 +280,7 @@ export default function App() {
         </section>}
 
         {activeShow && <section className="content-section seat-section" id="seat-picker">
-          <div className="section-heading"><div><span className="section-kicker">THE BEST SEAT IS YOURS</span><h2>Choose your seats<span className="heading-dot">.</span></h2><p className="section-subtitle">{activeShow.movieTitle} · {dateLabel(activeShow.startsAt)} · {activeShow.screenName}</p></div><span className="seat-limit">UP TO 8 SEATS</span></div>
+          <div className="section-heading"><div><span className="section-kicker">THE BEST SEAT IS YOURS</span><h2>Choose your seats<span className="heading-dot">.</span></h2><p className="section-subtitle">{activeShow.movieTitle} · {dateLabel(activeShow.startsAt)} · {activeShow.screenName}</p></div><span className="seat-limit">UP TO 8 SEATS · <span role="status">{snapshotError ? 'Seat map unavailable · retrying' : feedStatus}</span></span></div>
           <div className="seat-layout">
             <div className="seat-main"><div className="screen-wrap"><div className="screen-glow"/><div className="screen-shape"/><span>SCREEN THIS WAY</span></div>
               <div className="seat-map">{seatsByRow.map(group => <div className="seat-row" key={group.row}><span className="row-label">{group.row}</span><div className="seat-row-items">{group.seats.map(seat => <button key={seat.label} aria-label={`Seat ${seat.label}, ${seat.status.toLowerCase()}`} title={`${seat.label} · ${money(Number(seat.price))}`} disabled={Boolean(hold) || seat.status !== 'AVAILABLE'} className={`seat ${seat.status === 'BOOKED' ? 'booked' : seat.status === 'HELD' ? 'held' : picked.includes(seat.label) ? 'selected' : ''}`} onClick={() => toggleSeat(seat)}>{seat.number}</button>)}</div><span className="row-label">{group.row}</span></div>)}</div>

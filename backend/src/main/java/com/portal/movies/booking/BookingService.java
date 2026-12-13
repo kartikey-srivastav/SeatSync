@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import com.portal.movies.config.CinemaTime;
 import java.time.Clock;
+import com.portal.movies.live.SeatChange;
+import org.springframework.context.ApplicationEventPublisher;
 import java.time.Instant;
 import org.springframework.transaction.annotation.Isolation;
 import java.time.temporal.ChronoUnit;
@@ -22,8 +24,10 @@ public class BookingService {
     private final BookingRepository bookings;
 
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    public BookingService(ShowSeatRepository seats, MovieShowtimeRepository showtimes, AppUserRepository users, BookingRepository bookings, Clock clock) {
+    public BookingService(ShowSeatRepository seats, MovieShowtimeRepository showtimes, AppUserRepository users, BookingRepository bookings, Clock clock, ApplicationEventPublisher events) {
+        this.events = events;
         this.clock = clock;
         this.seats=seats; this.showtimes=showtimes; this.users=users; this.bookings=bookings;
     }
@@ -54,6 +58,7 @@ public class BookingService {
         Instant expiresAt = now.plusSeconds(HOLD_DURATION_SECONDS).truncatedTo(ChronoUnit.MICROS);
         lockedSeats.forEach(seat -> seat.hold(token, userId, expiresAt, labels.size()));
         seats.saveAll(lockedSeats);
+        events.publishEvent(SeatChange.of(showtimeId, labels, SeatChange.Type.HELD));
         return new BookingDtos.HoldResponse(token, labels, expiresAt, HOLD_DURATION_SECONDS);
     }
 
@@ -85,6 +90,7 @@ public class BookingService {
         }
         bookings.save(booking);
         seats.saveAll(heldSeats);
+        notifyChange(heldSeats, SeatChange.Type.BOOKED);
         return view(booking);
     }
 
@@ -98,6 +104,7 @@ public class BookingService {
             seat.release();
         }
         seats.saveAll(heldSeats);
+        notifyChange(heldSeats, SeatChange.Type.RELEASED);
     }
 
     @Transactional(readOnly = true)
@@ -123,6 +130,11 @@ public class BookingService {
         return group.stream().allMatch(s -> s.getStatus() == SeatStatus.HELD && s.getHoldSize() == group.size()
                 && s.getShowtime().getId().equals(first.getShowtime().getId())
                 && s.getHoldExpiresAt().equals(first.getHoldExpiresAt()) && now.isBefore(s.getHoldExpiresAt()));
+    }
+
+    private void notifyChange(List<ShowSeat> rows, SeatChange.Type type) {
+        events.publishEvent(SeatChange.of(rows.getFirst().getShowtime().getId(),
+                rows.stream().map(ShowSeat::getSeatLabel).toList(), type));
     }
 
     private static Instant cutoff(MovieShowtime showtime) {

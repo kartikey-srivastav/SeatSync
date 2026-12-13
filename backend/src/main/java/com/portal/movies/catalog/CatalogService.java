@@ -38,12 +38,24 @@ public class CatalogService {
     }
     @Transactional(readOnly = true)
     public List<CatalogDtos.SeatView> seatsForShow(Long showtimeId) {
+        return snapshot(showtimeId).seats();
+    }
+
+    public record Snapshot(List<CatalogDtos.SeatView> seats, Long refreshAfterMs) {}
+
+    @Transactional(readOnly = true)
+    public Snapshot snapshot(Long showtimeId) {
         if (!showtimes.existsById(showtimeId)) throw ApiException.notFound("Showtime not found.");
+        var rows = seats.findByShowtime_IdOrderByRowLabelAscSeatNumberAsc(showtimeId);
         Instant now = clock.instant();
-        return seats.findByShowtime_IdOrderByRowLabelAscSeatNumberAsc(showtimeId).stream().map(seat -> {
+        Long next = rows.stream().filter(s -> s.getStatus() == SeatStatus.HELD)
+                .map(s -> s.getHoldExpiresAt()).filter(expiry -> expiry.isAfter(now))
+                .min(Instant::compareTo).map(expiry -> java.time.Duration.between(now, expiry).toMillis() + 1).orElse(null);
+        var views = rows.stream().map(seat -> {
             String status = seat.getStatus()==SeatStatus.HELD && seat.holdHasExpired(now) ? "AVAILABLE" : seat.getStatus().name();
             return new CatalogDtos.SeatView(seat.getId(), seat.getSeatLabel(), seat.getRowLabel(), seat.getSeatNumber(), status, seat.getPriceAmount());
         }).toList();
+        return new Snapshot(views, next);
     }
     private CatalogDtos.MovieView movieView(Movie m){return new CatalogDtos.MovieView(m.getId(),m.getTitle(),m.getGenre(),m.getRuntimeMinutes(),m.getRating(),m.getLanguage(),m.getSynopsis(),m.getPosterTheme());}
     private CatalogDtos.ShowtimeView showView(MovieShowtime s){return new CatalogDtos.ShowtimeView(s.getId(),s.getMovie().getId(),s.getMovie().getTitle(),s.getStartsAt(),s.getVenue(),s.getScreenName());}

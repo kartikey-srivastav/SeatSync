@@ -130,11 +130,13 @@ class BookingLifecycleTest extends PostgresIntegrationTest {
         var h = hold(owner, "A1");
         assertEquals(START.minusSeconds(300), h.expiresAt());
         at(h.expiresAt().minusNanos(1000));
+        assertEquals(1L, catalog.snapshot(show).refreshAfterMs());
         conflict(() -> hold(other, "A1"));
         assertEquals(1, service.activeHolds(owner).size());
         at(h.expiresAt());
         assertTrue(service.activeHolds(owner).isEmpty());
         assertEquals("AVAILABLE", catalog.seatsForShow(show).getFirst().status());
+        assertNull(catalog.snapshot(show).refreshAfterMs());
         conflict(() -> confirm(owner, h.holdToken()));
         var replacement = hold(other, "A1");
         service.releaseHold(owner, h.holdToken());
