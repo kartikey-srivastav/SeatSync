@@ -13,15 +13,6 @@ import com.portal.movies.web.ApiException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.images.builder.ImageFromDockerfile;
-import org.testcontainers.utility.DockerImageName;
-import java.nio.file.Path;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
@@ -36,24 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest(properties = "app.demo-schedule.enabled=true")
-@Testcontainers
-class BookingConcurrencyTest {
-    // The Testcontainers JUnit extension owns this resource and stops it after the test class.
-    @SuppressWarnings("resource")
-    @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse(
-            new ImageFromDockerfile().withFileFromPath("Dockerfile", Path.of("../postgres/Dockerfile")).get())
-            .asCompatibleSubstituteFor("postgres"))
-            .withDatabaseName("movie_portal_test").withUsername("test").withPassword("test");
-
-    @DynamicPropertySource
-    static void databaseProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-    }
-
+class BookingConcurrencyTest extends PostgresIntegrationTest {
     @Autowired BookingService bookingService;
     @Autowired AppUserRepository users;
     @Autowired MovieRepository movies;
@@ -86,7 +60,7 @@ class BookingConcurrencyTest {
         AppUser first = users.saveAndFlush(new AppUser("First Viewer", "first-viewer@example.test", "already-hashed"));
         AppUser second = users.saveAndFlush(new AppUser("Second Viewer", "second-viewer@example.test", "already-hashed"));
         Movie movie = movies.saveAndFlush(new Movie("Concurrency Test Film", "Test", 90, "U", "English", "Fixture for seat locking.", "violet"));
-        MovieShowtime show = showtimes.saveAndFlush(new MovieShowtime(movie, LocalDateTime.now().plusHours(2), "Test Cinema", "Screen T"));
+        MovieShowtime show = showtimes.saveAndFlush(new MovieShowtime(movie, LocalDateTime.now(ZoneId.of("Asia/Kolkata")).plusHours(2), "Test Cinema", "Screen T"));
         seats.saveAndFlush(new ShowSeat(show, "C4", "C", 4, new BigDecimal("250.00")));
 
         CountDownLatch start = new CountDownLatch(1);

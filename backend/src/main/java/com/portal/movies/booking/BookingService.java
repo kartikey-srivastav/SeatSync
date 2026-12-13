@@ -6,7 +6,10 @@ import com.portal.movies.web.ApiException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
+import com.portal.movies.config.CinemaTime;
+import java.time.Clock;
 import java.time.Instant;
+import org.springframework.transaction.annotation.Isolation;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
@@ -18,7 +21,10 @@ public class BookingService {
     private final AppUserRepository users;
     private final BookingRepository bookings;
 
-    public BookingService(ShowSeatRepository seats, MovieShowtimeRepository showtimes, AppUserRepository users, BookingRepository bookings) {
+    private final Clock clock;
+
+    public BookingService(ShowSeatRepository seats, MovieShowtimeRepository showtimes, AppUserRepository users, BookingRepository bookings, Clock clock) {
+        this.clock = clock;
         this.seats=seats; this.showtimes=showtimes; this.users=users; this.bookings=bookings;
     }
 
@@ -33,13 +39,15 @@ public class BookingService {
 
         List<String> labels = request.seats().stream().map(s -> s.trim().toUpperCase(Locale.ROOT)).distinct().sorted().toList();
         if (labels.size() != request.seats().size()) throw ApiException.badRequest("A seat can only be selected once.");
+        seats.limitBookingLockWait();
         List<ShowSeat> lockedSeats = seats.lockSeats(showtimeId, labels);
         if (lockedSeats.size() != labels.size()) throw ApiException.badRequest("One or more seat labels are invalid for this show.");
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
+        requireOpen(lockedSeats.getFirst().getShowtime(), now);
         for (ShowSeat seat : lockedSeats) {
             boolean claimable = seat.getStatus() == SeatStatus.AVAILABLE || seat.holdHasExpired(now);
-            if (!claimable) throw ApiException.conflict("Seat " + seat.getSeatLabel() + " is no longer available. Refresh the seat map.");
+            if (!claimable) throw ApiException.conflict("Seat " + seat.getSeatLabel() + " is " + seat.getStatus().name().toLowerCase(Locale.ROOT) + ".");
         }
 
         String token = UUID.randomUUID().toString();
@@ -49,27 +57,28 @@ public class BookingService {
         return new BookingDtos.HoldResponse(token, labels, expiresAt, HOLD_DURATION_SECONDS);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public BookingDtos.BookingView confirmHold(Long userId, BookingDtos.ConfirmRequest request) {
-        List<ShowSeat> heldSeats = seats.lockSeatsByHold(request.holdToken().trim(), userId);
-        if (heldSeats.isEmpty()) throw ApiException.conflict("This seat hold has expired or does not belong to your account.");
-        Instant now = Instant.now();
-        if (heldSeats.stream().anyMatch(s -> s.getStatus() != SeatStatus.HELD || s.holdHasExpired(now)))
-            throw ApiException.conflict("Your seat hold has expired. Please select seats again.");
-        if (heldSeats.getFirst().getHoldSize() != heldSeats.size())
-            throw ApiException.conflict("This hold is no longer complete. Please select seats again.");
-
-        Long showtimeId = heldSeats.getFirst().getShowtime().getId();
-        if (heldSeats.stream().anyMatch(s -> !s.getShowtime().getId().equals(showtimeId)))
-            throw ApiException.conflict("The selected seats do not belong to one show.");
+        UUID token = parseToken(request.holdToken());
+        seats.limitBookingLockWait();
+        List<ShowSeat> heldSeats = seats.lockSeatsByHold(token.toString(), userId);
+        if (heldSeats.isEmpty()) {
+            // A competing confirmation may have committed while SELECT FOR UPDATE was waiting.
+            // READ COMMITTED gives this owner-scoped receipt lookup a fresh snapshot.
+            return bookings.findByConfirmationTokenAndUser_Id(token, userId).map(this::view)
+                    .orElseThrow(() -> ApiException.conflict("No confirmable hold for this token."));
+        }
+        Instant now = clock.instant();
+        if (!completeLiveGroup(heldSeats, now)) throw ApiException.conflict("Hold is expired or incomplete.");
+        MovieShowtime showtime = heldSeats.getFirst().getShowtime();
+        requireOpen(showtime, now);
         AppUser user = users.findById(userId).orElseThrow(() -> ApiException.unauthorized("User account no longer exists."));
-        MovieShowtime showtime = showtimes.findById(showtimeId).orElseThrow(() -> ApiException.notFound("Showtime not found."));
         BigDecimal total = BigDecimal.ZERO;
         for (ShowSeat seat : heldSeats) {
             total = total.add(seat.getPriceAmount());
         }
         String code = "MT-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
-        Booking booking = bookings.saveAndFlush(new Booking(code, user, showtime, total));
+        Booking booking = bookings.saveAndFlush(new Booking(code, user, showtime, total, token));
         for (ShowSeat seat : heldSeats) {
             booking.addSeat(new BookingSeat(seat.getSeatLabel(), seat.getPriceAmount()));
             seat.book(booking);
@@ -81,12 +90,58 @@ public class BookingService {
 
     @Transactional
     public void releaseHold(Long userId, String holdToken) {
-        List<ShowSeat> heldSeats = seats.lockSeatsByHold(holdToken, userId);
+        String token = parseToken(holdToken).toString();
+        seats.limitBookingLockWait();
+        List<ShowSeat> heldSeats = seats.lockSeatsByHold(token, userId);
         if (heldSeats.isEmpty()) return; // Safe to retry a release.
         for (ShowSeat seat : heldSeats) {
             seat.release();
         }
         seats.saveAll(heldSeats);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BookingDtos.ActiveHold> activeHolds(Long userId) {
+        Instant now = clock.instant();
+        Map<String, List<ShowSeat>> groups = new LinkedHashMap<>();
+        for (ShowSeat seat : seats.activeForOwner(userId, now)) {
+            groups.computeIfAbsent(seat.getHoldToken(), ignored -> new ArrayList<>()).add(seat);
+        }
+        List<BookingDtos.ActiveHold> result = new ArrayList<>();
+        for (var group : groups.values()) {
+            ShowSeat first = group.getFirst();
+            if (completeLiveGroup(group, now) && now.isBefore(cutoff(first.getShowtime()))) {
+                result.add(new BookingDtos.ActiveHold(first.getShowtime().getId(), first.getHoldToken(),
+                        group.stream().map(ShowSeat::getSeatLabel).toList(), first.getHoldExpiresAt()));
+            }
+        }
+        return result;
+    }
+
+    private static boolean completeLiveGroup(List<ShowSeat> group, Instant now) {
+        ShowSeat first = group.getFirst();
+        return group.stream().allMatch(s -> s.getStatus() == SeatStatus.HELD && s.getHoldSize() == group.size()
+                && s.getShowtime().getId().equals(first.getShowtime().getId())
+                && s.getHoldExpiresAt().equals(first.getHoldExpiresAt()) && now.isBefore(s.getHoldExpiresAt()));
+    }
+
+    private static Instant cutoff(MovieShowtime showtime) {
+        return showtime.getStartsAt().atZone(CinemaTime.ZONE).toInstant();
+    }
+
+    private static void requireOpen(MovieShowtime showtime, Instant now) {
+        if (!now.isBefore(cutoff(showtime))) throw ApiException.conflict("Booking closed at show start.");
+    }
+
+    private static UUID parseToken(String value) {
+        String text = value.trim();
+        try {
+            UUID token = UUID.fromString(text);
+            if (token.toString().equalsIgnoreCase(text)) return token;
+        } catch (IllegalArgumentException ignored) {
+            // Use the same validation response for every malformed token.
+        }
+        throw ApiException.badRequest("Hold token must be a UUID.");
     }
 
     @Transactional(readOnly = true)

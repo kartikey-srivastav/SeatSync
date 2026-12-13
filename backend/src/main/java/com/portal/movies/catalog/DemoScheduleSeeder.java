@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.ZoneId;
+import com.portal.movies.config.CinemaTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -25,7 +25,6 @@ import java.util.stream.Collectors;
 @Component
 @ConditionalOnProperty(name = "app.demo-schedule.enabled", havingValue = "true", matchIfMissing = true)
 public class DemoScheduleSeeder implements ApplicationRunner {
-    static final ZoneId CINEMA_ZONE = ZoneId.of("Asia/Kolkata");
     private static final int DAYS_AHEAD = 14;
     private static final String VENUE = "Luma Cinemas · Hyderabad";
     private static final String INSERT_SHOWTIME = """
@@ -70,7 +69,7 @@ public class DemoScheduleSeeder implements ApplicationRunner {
             return;
         }
 
-        LocalDateTime now = LocalDateTime.now(CINEMA_ZONE);
+        LocalDateTime now = LocalDateTime.now(CinemaTime.ZONE);
         LocalDate firstDay = now.toLocalDate();
         for (int dayOffset = 0; dayOffset <= DAYS_AHEAD; dayOffset++) {
             LocalDate date = firstDay.plusDays(dayOffset);

@@ -8,8 +8,21 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.Collection;
 import java.util.List;
+import java.time.Instant;
+import org.springframework.data.jpa.repository.Modifying;
 
 public interface ShowSeatRepository extends JpaRepository<ShowSeat, Long> {
+    @Modifying
+    @Query(value = "SET LOCAL lock_timeout = '3s'", nativeQuery = true)
+    void limitBookingLockWait();
+
+    @Query("""
+            select s from ShowSeat s join fetch s.showtime
+            where s.heldByUserId = :owner and s.status = com.portal.movies.domain.SeatStatus.HELD
+              and s.holdExpiresAt > :now order by s.holdExpiresAt, s.holdToken, s.seatLabel
+            """)
+    List<ShowSeat> activeForOwner(@Param("owner") Long owner, @Param("now") Instant now);
+
     List<ShowSeat> findByShowtime_IdOrderByRowLabelAscSeatNumberAsc(Long showtimeId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "bookings", uniqueConstraints = @UniqueConstraint(name = "uk_bookings_code", columnNames = "booking_code"))
@@ -19,8 +20,12 @@ public class Booking {
     @OneToMany(mappedBy = "booking", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<BookingSeat> seats = new ArrayList<>();
 
+    @Column(name = "confirmation_token", updatable = false)
+    private UUID confirmationToken;
+
     protected Booking() {}
-    public Booking(String bookingCode, AppUser user, MovieShowtime showtime, BigDecimal totalAmount) {
+    public Booking(String bookingCode, AppUser user, MovieShowtime showtime, BigDecimal totalAmount, UUID confirmationToken) {
+        this.confirmationToken = confirmationToken;
         this.bookingCode=bookingCode; this.user=user; this.showtime=showtime; this.totalAmount=totalAmount;
     }
     @PrePersist void prePersist() {

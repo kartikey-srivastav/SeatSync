@@ -40,6 +40,14 @@ A hold consists of several `show_seats` rows sharing one UUID token, one user ID
 
 ## Important invariants
 
+First-time holds and confirmations check the cinema-local start (`Asia/Kolkata`) after acquiring the inventory locks. The start instant and the hold expiry are exclusive deadlines. An expired hold is immediately reclaimable under the same locks. Lazy expiry also drives the public seat map, so checkout needs no cleanup worker.
+
+`GET /api/holds/me` lists the authenticated user's complete, live groups for shows still open for booking. Release is safe to repeat and only changes rows matching the owner and token.
+
+Confirmation stores a unique UUID on the booking in the transaction that writes the seat snapshots and inventory. If the locked hold has disappeared, a new read-committed statement looks up the receipt by owner and token. This also handles a second writer that waited for the first to commit. Successful retries keep the original HTTP 201 response shape and work after show start or a process restart. Legacy bookings keep their history entries; their original tokens had already been discarded.
+
+Seat locks are requested in ascending inventory ID order. Each booking transaction limits PostgreSQL lock waits to three seconds. Temporary lock contention returns HTTP 503 with a retry hint; a completed competing reservation returns a booking conflict.
+
 - `(movie_id, starts_at, screen_name)` is unique, so the rolling sample seeder cannot create duplicate showtimes.
 - `(showtime_id, seat_label)` is unique.
 - The demo seeder is idempotent and keeps missing sample showtimes/80-seat maps filled through 14 days ahead; set `DEMO_SCHEDULE_ENABLED=false` when an external schedule manager owns showtime data.

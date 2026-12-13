@@ -2,6 +2,8 @@ package com.portal.movies.auth;
 
 import com.portal.movies.domain.AppUser;
 import com.portal.movies.repository.AppUserRepository;
+import io.jsonwebtoken.JwtException;
+import org.springframework.dao.DataAccessException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,7 +32,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             List.of(new SimpleGrantedAuthority("ROLE_USER")));
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
-            } catch (RuntimeException ignored) {
+            } catch (DataAccessException ex) {
+                logger.error("Account lookup failed during authentication", ex);
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                return;
+            } catch (JwtException | IllegalArgumentException ignored) {
                 // Invalid, malformed, or expired tokens are treated as unauthenticated.
             }
         }
