@@ -25,21 +25,23 @@ import java.util.stream.Collectors;
 @Component
 @ConditionalOnProperty(name = "app.demo-schedule.enabled", havingValue = "true", matchIfMissing = true)
 public class DemoScheduleSeeder implements ApplicationRunner {
-    private static final ZoneId CINEMA_ZONE = ZoneId.of("Asia/Kolkata");
+    static final ZoneId CINEMA_ZONE = ZoneId.of("Asia/Kolkata");
     private static final int DAYS_AHEAD = 14;
     private static final String VENUE = "Luma Cinemas · Hyderabad";
     private static final String INSERT_SHOWTIME = """
-            INSERT IGNORE INTO showtimes (movie_id, starts_at, venue, screen_name)
+            INSERT INTO showtimes (movie_id, starts_at, venue, screen_name)
             VALUES (?, ?, ?, ?)
+            ON CONFLICT (movie_id, starts_at, screen_name) DO NOTHING
             """;
     private static final String FIND_SHOWTIME = """
             SELECT id FROM showtimes
             WHERE movie_id = ? AND starts_at = ? AND screen_name = ?
             """;
     private static final String INSERT_SEAT = """
-            INSERT IGNORE INTO show_seats
+            INSERT INTO show_seats
                 (showtime_id, seat_label, row_label, seat_number, price_amount, status)
             VALUES (?, ?, ?, ?, ?, 'AVAILABLE')
+            ON CONFLICT (showtime_id, seat_label) DO NOTHING
             """;
 
     private static final List<Slot> SLOTS = List.of(

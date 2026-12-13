@@ -6,7 +6,8 @@ import com.portal.movies.web.ApiException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Service
@@ -22,7 +23,7 @@ public class BookingService {
     }
 
     /**
-     * All requested seat rows are locked in id order inside one transaction. The lock is in MySQL,
+     * All requested seat rows are locked in id order inside one transaction. The lock is in PostgreSQL,
      * so it coordinates requests even when the API runs on multiple application instances.
      */
     @Transactional
@@ -35,14 +36,14 @@ public class BookingService {
         List<ShowSeat> lockedSeats = seats.lockSeats(showtimeId, labels);
         if (lockedSeats.size() != labels.size()) throw ApiException.badRequest("One or more seat labels are invalid for this show.");
 
-        LocalDateTime now = LocalDateTime.now();
+        Instant now = Instant.now();
         for (ShowSeat seat : lockedSeats) {
             boolean claimable = seat.getStatus() == SeatStatus.AVAILABLE || seat.holdHasExpired(now);
             if (!claimable) throw ApiException.conflict("Seat " + seat.getSeatLabel() + " is no longer available. Refresh the seat map.");
         }
 
         String token = UUID.randomUUID().toString();
-        LocalDateTime expiresAt = now.plusSeconds(HOLD_DURATION_SECONDS);
+        Instant expiresAt = now.plusSeconds(HOLD_DURATION_SECONDS).truncatedTo(ChronoUnit.MICROS);
         lockedSeats.forEach(seat -> seat.hold(token, userId, expiresAt, labels.size()));
         seats.saveAll(lockedSeats);
         return new BookingDtos.HoldResponse(token, labels, expiresAt, HOLD_DURATION_SECONDS);
@@ -52,7 +53,7 @@ public class BookingService {
     public BookingDtos.BookingView confirmHold(Long userId, BookingDtos.ConfirmRequest request) {
         List<ShowSeat> heldSeats = seats.lockSeatsByHold(request.holdToken().trim(), userId);
         if (heldSeats.isEmpty()) throw ApiException.conflict("This seat hold has expired or does not belong to your account.");
-        LocalDateTime now = LocalDateTime.now();
+        Instant now = Instant.now();
         if (heldSeats.stream().anyMatch(s -> s.getStatus() != SeatStatus.HELD || s.holdHasExpired(now)))
             throw ApiException.conflict("Your seat hold has expired. Please select seats again.");
         if (heldSeats.getFirst().getHoldSize() != heldSeats.size())

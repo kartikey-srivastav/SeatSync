@@ -9,6 +9,7 @@ import com.portal.movies.repository.ShowSeatRepository;
 import com.portal.movies.web.ApiException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -24,17 +25,17 @@ public class CatalogService {
     }
     @Transactional(readOnly = true)
     public List<CatalogDtos.ShowtimeView> allUpcomingShows() {
-        return showtimes.findByStartsAtAfterOrderByStartsAtAsc(LocalDateTime.now()).stream().map(this::showView).toList();
+        return showtimes.findByStartsAtAfterOrderByStartsAtAsc(LocalDateTime.now(DemoScheduleSeeder.CINEMA_ZONE)).stream().map(this::showView).toList();
     }
     @Transactional(readOnly = true)
     public List<CatalogDtos.ShowtimeView> showsForMovie(Long movieId) {
         if (!movies.existsById(movieId)) throw ApiException.notFound("Movie not found.");
-        return showtimes.findByMovie_IdAndStartsAtAfterOrderByStartsAtAsc(movieId, LocalDateTime.now()).stream().map(this::showView).toList();
+        return showtimes.findByMovie_IdAndStartsAtAfterOrderByStartsAtAsc(movieId, LocalDateTime.now(DemoScheduleSeeder.CINEMA_ZONE)).stream().map(this::showView).toList();
     }
     @Transactional(readOnly = true)
     public List<CatalogDtos.SeatView> seatsForShow(Long showtimeId) {
         if (!showtimes.existsById(showtimeId)) throw ApiException.notFound("Showtime not found.");
-        LocalDateTime now=LocalDateTime.now();
+        Instant now = Instant.now();
         return seats.findByShowtime_IdOrderByRowLabelAscSeatNumberAsc(showtimeId).stream().map(seat -> {
             String status = seat.getStatus()==SeatStatus.HELD && seat.holdHasExpired(now) ? "AVAILABLE" : seat.getStatus().name();
             return new CatalogDtos.SeatView(seat.getId(), seat.getSeatLabel(), seat.getRowLabel(), seat.getSeatNumber(), status, seat.getPriceAmount());

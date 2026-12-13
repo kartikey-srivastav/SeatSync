@@ -10,7 +10,7 @@
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-6DB33F?logo=springboot&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
-![MySQL](https://img.shields.io/badge/MySQL-8.4-4479A1?logo=mysql&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4479A1?logo=postgresql&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker%20Compose-ready-2496ED?logo=docker&logoColor=white)
 
 **Discover a film. Choose a showtime. Lock your seats. Enjoy the show.**
@@ -43,7 +43,7 @@
 
 ## 🎞️ Project Overview
 
-**Digital Movie Ticket Portal** is a portfolio-focused, full-stack cinema booking application. Its frontend is a React single-page application; the REST API is built with Java and Spring Boot; MySQL stores users, movies, showtimes, seats, holds, and bookings.
+**Digital Movie Ticket Portal** is a portfolio-focused, full-stack cinema booking application. Its frontend is a React single-page application; the REST API is built with Java and Spring Boot; PostgreSQL stores users, movies, showtimes, seats, holds, and bookings.
 
 The main engineering focus is **concurrency-safe seat booking**. Seat availability is enforced by the backend and database, not trusted to the browser. The booking service uses transactional row locks, expiring holds, and database constraints so concurrent requests cannot successfully claim the same seat.
 
@@ -69,10 +69,10 @@ The theater marquee above animates its lights and title. This gallery moves **fr
 | 🧾 Booking confirmation | Confirm a valid hold and receive a booking code, showtime, selected seats, and total. |
 | 🎟️ My Tickets | View booking history for the currently authenticated user. |
 | 🔒 Concurrency protection | Pessimistic database row locks within transactions, plus uniqueness constraints, protect seats under simultaneous requests. |
-| 🗃️ Schema migrations | Flyway manages versioned MySQL schema and initial sample data. Hibernate validates the schema on startup. |
+| 🗃️ Schema migrations | Flyway manages versioned PostgreSQL schema and initial sample data. Hibernate validates the schema on startup. |
 | 📘 API documentation | OpenAPI/Swagger UI documents the REST API. |
-| 🐳 Local environment | Docker Compose starts MySQL, the Spring Boot API, and the built frontend. |
-| 🧪 Automated checks | JUnit 5, Spring Boot Test, Mockito, and a MySQL Testcontainers concurrency/schedule test. |
+| 🐳 Local environment | Docker Compose starts PostgreSQL, the Spring Boot API, and the built frontend. |
+| 🧪 Automated checks | JUnit 5, Spring Boot Test, Mockito, and a PostgreSQL Testcontainers concurrency/schedule test. |
 | ⚙️ Continuous integration | GitHub Actions verifies the backend and builds the frontend on pushes and pull requests. |
 
 ## 🧰 Technology Stack
@@ -81,7 +81,7 @@ The theater marquee above animates its lights and title. This gallery moves **fr
 |---|---|
 | Language/runtime | Java 21 |
 | Backend | Spring Boot 4.1.1, Spring Web MVC, Spring Security, JWT, Spring Data JPA, Hibernate |
-| Database | MySQL 8.4 with InnoDB |
+| Database | PostgreSQL 16 |
 | Database migrations | Flyway |
 | API docs | springdoc OpenAPI / Swagger UI |
 | Frontend | React 19, TypeScript 5.9, Vite 7, Tailwind CSS 4 |
@@ -97,11 +97,11 @@ flowchart LR
     Nginx -->|/api requests| API["Spring Boot REST API"]
     API --> Security["Spring Security · JWT"]
     API --> Booking["Booking service · transactions"]
-    Booking -->|row locks + constraints| DB[("MySQL 8.4 · InnoDB")]
+    Booking -->|row locks + constraints| DB[("PostgreSQL 16")]
     API --> Flyway["Flyway migrations"]
     API --> Swagger["OpenAPI / Swagger UI"]
     Tests["JUnit + Testcontainers"] --> API
-    Tests --> TestDB[("Disposable MySQL 8.4")]
+    Tests --> TestDB[("Disposable PostgreSQL 16")]
 ```
 
 **Seat booking flow**
@@ -123,7 +123,7 @@ Install:
 2. **Docker Desktop** with Docker Compose enabled. Start Docker Desktop before running the commands.
 3. A terminal such as PowerShell, Windows Terminal, macOS Terminal, or a Linux shell.
 
-You do **not** need to install Java, Maven, Node.js, or MySQL separately when running the full stack through Docker Compose.
+You do **not** need to install Java, Maven, Node.js, or PostgreSQL separately when running the full stack through Docker Compose.
 
 ### For running services directly on your computer
 
@@ -131,7 +131,7 @@ Install:
 
 - Java **21 JDK** (not just a JRE).
 - Node.js **22** with npm.
-- MySQL **8.4** (or start just the MySQL service using Docker Compose).
+- PostgreSQL **16** (or start just the PostgreSQL service using Docker Compose).
 - Git.
 
 Official downloads: [Eclipse Temurin JDK 21](https://adoptium.net/temurin/releases/?version=21) · [Node.js](https://nodejs.org/en/download) · [Docker Desktop](https://www.docker.com/products/docker-desktop/) · [Git](https://git-scm.com/downloads)
@@ -165,7 +165,7 @@ The example values are for local development only. Read [Environment Configurati
 docker compose up --build -d
 ```
 
-First startup can take a few minutes while Docker downloads images and builds the backend/frontend. The backend waits for MySQL to become healthy and then runs Flyway migrations.
+First startup can take a few minutes while Docker downloads images and builds the backend/frontend. The backend waits for PostgreSQL to become healthy and then runs Flyway migrations.
 
 ### 4. Check container status and logs
 
@@ -178,17 +178,17 @@ Wait for the backend to finish starting. To stop following logs, press `Ctrl+C`;
 
 ### 5. Open the portal
 
-Go to [http://localhost:8080](http://localhost:8080).
+Go to [http://localhost:8084](http://localhost:8084).
 
 ## 🌐 Application URLs
 
 | Service | URL | Purpose |
 |---|---|---|
-| **Movie portal** | [http://localhost:8080](http://localhost:8080) | Main React application |
-| **Backend health** | [http://localhost:8081/actuator/health](http://localhost:8081/actuator/health) | Health check; a healthy response should report `UP` |
-| **Swagger UI** | [http://localhost:8081/swagger-ui.html](http://localhost:8081/swagger-ui.html) | Explore and try the REST API |
-| OpenAPI JSON | [http://localhost:8081/v3/api-docs](http://localhost:8081/v3/api-docs) | Machine-readable API specification |
-| MySQL (local only) | `localhost:3306` | Database connection for local development tools |
+| **Movie portal** | [http://localhost:8084](http://localhost:8084) | Main React application |
+| **Backend health** | [http://localhost:8083/actuator/health](http://localhost:8083/actuator/health) | Health check; a healthy response should report `UP` |
+| **Swagger UI** | [http://localhost:8083/swagger-ui.html](http://localhost:8083/swagger-ui.html) | Explore and try the REST API |
+| OpenAPI JSON | [http://localhost:8083/v3/api-docs](http://localhost:8083/v3/api-docs) | Machine-readable API specification |
+| PostgreSQL (local only) | `localhost:5433` | Database connection for local development tools |
 
 The Compose file binds published ports to `127.0.0.1`, so these services are intended for local use by default.
 
@@ -208,7 +208,7 @@ docker compose up --build -d
 docker compose down
 ```
 
-To **delete the local database and all data**, run `docker compose down -v`. This is destructive and is not needed for normal restarts.
+Compose uses the project `seatsync-postgres` and named volume `seatsync-postgres_postgres_data`. PostgreSQL starts with a fresh catalog. Accounts and receipts in an existing MySQL baseline remain in its separate volume.
 
 ## 🎫 How to Use the Portal
 
@@ -224,23 +224,23 @@ To **delete the local database and all data**, run `docker compose down -v`. Thi
 
 ## 🖥️ Run Without Docker
 
-Use this section if you want to run the Java API and React development server directly on your machine. You still need MySQL 8.4 running locally, either installed on Windows or started through Compose.
+Use this section if you want to run the Java API and React development server directly on your machine. You still need PostgreSQL 16 running locally, either installed on Windows or started through Compose.
 
-### 1. Start MySQL
+### 1. Start PostgreSQL
 
 An easy option is to start only the database container from the project root:
 
 ```powershell
-docker compose up -d mysql
+docker compose up -d postgres
 ```
 
-Wait until this command reports the MySQL service as healthy:
+Wait until this command reports the PostgreSQL service as healthy:
 
 ```powershell
 docker compose ps
 ```
 
-The sample `.env` values create the development database `movie_portal` and user `movie_app`. If you changed the passwords in `.env`, use the matching password in the backend environment below.
+The sample `.env` values create the development database `seatsync` and user `movie_app`. If you changed the passwords in `.env`, use the matching password in the backend environment below.
 
 ### 2. Run the backend
 
@@ -249,9 +249,9 @@ Open a terminal in the `backend` directory:
 ```powershell
 cd backend
 
-# Configure the API to connect to the MySQL container on your host.
-$env:SERVER_PORT = "8081"
-$env:DB_URL = "jdbc:mysql://localhost:3306/movie_portal?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+# Configure the API to connect to the PostgreSQL container on your host.
+$env:SERVER_PORT = "8083"
+$env:DB_URL = "jdbc:postgresql://localhost:5433/seatsync"
 $env:DB_USERNAME = "movie_app"
 $env:DB_PASSWORD = "movie_app_dev_only"
 $env:DEMO_SCHEDULE_ENABLED = "true"
@@ -262,7 +262,7 @@ $env:JWT_SECRET = "bXktZGV2ZWxvcG1lbnQtc2VjcmV0LWtleS1mb3ItbW92aWUtcG9ydGFsLTIwM
 .\mvnw.cmd -B spring-boot:run
 ```
 
-The backend runs on `http://localhost:8081`. Flyway creates/updates the schema at startup. Keep this terminal open.
+The backend runs on `http://localhost:8083`. Flyway creates/updates the schema at startup. Keep this terminal open.
 
 > If you changed `DB_PASSWORD` or `JWT_SECRET` in `.env`, update the matching `$env:` values above. The host PowerShell process does not automatically read variables from `.env`.
 
@@ -276,7 +276,7 @@ npm ci
 npm run dev
 ```
 
-Open the Vite development URL shown in the terminal, normally [http://localhost:5173](http://localhost:5173). The Vite configuration proxies `/api`, `/swagger-ui`, and `/v3/api-docs` to the backend on port `8081`.
+Open the Vite development URL shown in the terminal, normally [http://localhost:5173](http://localhost:5173). The Vite configuration proxies `/api`, `/swagger-ui`, and `/v3/api-docs` to the backend on port `8083`.
 
 ### Production-style frontend build
 
@@ -295,10 +295,11 @@ The root `.env.example` lists the variables consumed by Docker Compose:
 
 | Variable | Purpose | Development note |
 |---|---|---|
-| `DB_PASSWORD` | Password for the `movie_app` database user | Must match between MySQL and the API |
-| `MYSQL_ROOT_PASSWORD` | MySQL root account password | Local container initialization only |
+| `DB_PASSWORD` | Password for the `movie_app` database user | Must match between PostgreSQL and the API |
 | `JWT_SECRET` | Signs JWT authentication tokens | Use a newly generated secret outside local development |
 | `DEMO_SCHEDULE_ENABLED` | Enables rolling demo showtime generation | `true` for the sample catalogue |
+
+Showtimes are cinema-local wall times in `Asia/Kolkata`. Hold expiries and booking timestamps are absolute instants. The SeatSync PostgreSQL image also accepts the equivalent `Asia/Calcutta` zone name sent by some Windows JDBC clients.
 
 The backend also supports `SERVER_PORT`, `DB_URL`, `DB_USERNAME`, and `JWT_EXPIRATION_MINUTES`.
 
@@ -328,7 +329,7 @@ cd backend
 ./mvnw -B verify
 ```
 
-`verify` compiles the API, compiles the tests, and runs the tests. The Testcontainers integration test starts a disposable MySQL 8.4 container, so Docker must be available. Look for `BUILD SUCCESS` and inspect the test summary for failures or skipped tests.
+`verify` compiles the API, compiles the tests, and runs the tests. The Testcontainers integration test starts a disposable PostgreSQL 16 container, so Docker must be available. Look for `BUILD SUCCESS` and inspect the test summary for failures or skipped tests.
 
 To print the local test summaries in PowerShell:
 
@@ -337,7 +338,7 @@ Get-ChildItem .\target\surefire-reports\*.txt |
     Select-String "Tests run:"
 ```
 
-The integration tests cover the rolling sample schedule/seat map and a concurrent attempt by two users to hold the same seat. A separate test covers booking validation.
+The PostgreSQL integration tests cover the rolling cinema-local schedule, the 80-seat map, competing holds, atomic rejection of a conflicting group hold, and round trips for hold expiry and booking receipts. A separate unit test checks duplicate labels before locking.
 
 ### Frontend build check
 
@@ -349,7 +350,7 @@ npm run build
 
 ### GitHub Actions
 
-[View workflow runs](https://github.com/Sai-Srinivas-P/DIGITAL-MOVIE-TICKET-PORTAL/actions). CI uses Java 21 and Node.js 22. It runs backend Maven verification (including MySQL through Testcontainers) and builds the React frontend for each push and pull request.
+[View workflow runs](https://github.com/Sai-Srinivas-P/DIGITAL-MOVIE-TICKET-PORTAL/actions). CI uses Java 21 and Node.js 22. It runs backend Maven verification (including PostgreSQL through Testcontainers) and builds the React frontend for each push and pull request.
 
 ## 🗂️ Project Structure
 
@@ -370,10 +371,11 @@ DIGITAL-MOVIE-TICKET-PORTAL/
 │   │   │   ├── repository/             # Spring Data repositories and seat locks
 │   │   │   └── web/                   # API errors and exception handling
 │   │   ├── main/resources/
-│   │   │   ├── db/migration/           # Versioned Flyway SQL migrations
+│   │   │   ├── db/postgresql/          # Active Flyway SQL migrations
+│   │   │   ├── db/migration/           # Archived MySQL migrations
 │   │   │   └── application.properties
 │   │   └── test/java/com/portal/movies/
-│   │       └── booking/               # MySQL concurrency/schedule + validation tests
+│   │       └── booking/               # PostgreSQL concurrency/schedule + validation tests
 │   ├── Dockerfile
 │   ├── mvnw / mvnw.cmd
 │   └── pom.xml
@@ -392,7 +394,7 @@ DIGITAL-MOVIE-TICKET-PORTAL/
 │       ├── theater-marquee.svg        # Animated theater-style title
 │       └── cinema-showcase.svg        # Left-to-right animated UI flow
 ├── .env.example                       # Safe-to-commit development template
-├── compose.yaml                       # MySQL + backend + frontend
+├── compose.yaml                       # PostgreSQL + backend + frontend
 └── README.md
 ```
 
@@ -403,13 +405,13 @@ DIGITAL-MOVIE-TICKET-PORTAL/
 | `docker` command not found | Install Docker Desktop, restart the terminal, and confirm Docker Desktop is running. |
 | `JAVA_HOME not found` when running Maven locally | Install a Java 21 **JDK** and configure `JAVA_HOME`, or use the recommended full Docker setup. |
 | `./mvnw: Permission denied` in Linux/CI | The repository tracks `backend/mvnw` as executable. If you recreate the file on Windows and lose the mode, restore it with `git update-index --chmod=+x backend/mvnw` and commit the change. |
-| Port `8080`, `8081`, or `3306` is already in use | Stop the process using that port or edit the port mapping in `compose.yaml`. |
-| Backend exits while MySQL is starting | Run `docker compose ps` and `docker compose logs -f mysql backend`; wait for MySQL's health check and inspect the first backend error. |
-| Database authentication fails | Ensure `.env` passwords match the initialized database volume. Changing a MySQL password after the volume was initialized does not automatically rewrite the existing user password. |
+| Port `8084`, `8083`, or `5433` is already in use | Stop the process using that port or edit the port mapping in `compose.yaml`. |
+| Backend exits while PostgreSQL is starting | Run `docker compose ps` and `docker compose logs -f postgres backend`; wait for PostgreSQL's health check and inspect the first backend error. |
+| Database authentication fails | Ensure `.env` passwords match the initialized database volume. Changing a PostgreSQL password after the volume was initialized does not automatically rewrite the existing user password. |
 | Movie catalogue is empty | Check that Flyway completed, the backend is healthy, and `DEMO_SCHEDULE_ENABLED=true`. |
 | Seat becomes unavailable during checkout | Refresh the seat map. A concurrent user may have held or booked it; the API rejects conflicts by design. |
 
-If you deliberately need to reset the local demo database, `docker compose down -v` removes the MySQL volume and all local accounts/bookings. The next start creates a fresh sample database. Do not run it if you want to keep your local data.
+Use `docker compose restart` to restart services with their existing data.
 
 ## 🔐 Security and Demo Limitations
 

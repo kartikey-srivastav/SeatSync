@@ -3,6 +3,7 @@ package com.portal.movies.domain;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,7 +23,9 @@ public class Booking {
     public Booking(String bookingCode, AppUser user, MovieShowtime showtime, BigDecimal totalAmount) {
         this.bookingCode=bookingCode; this.user=user; this.showtime=showtime; this.totalAmount=totalAmount;
     }
-    @PrePersist void prePersist(){if(bookedAt==null)bookedAt=Instant.now();}
+    @PrePersist void prePersist() {
+        if (bookedAt == null) bookedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    }
     public void addSeat(BookingSeat seat){seats.add(seat); seat.setBooking(this);}
     public Long getId(){return id;} public String getBookingCode(){return bookingCode;} public AppUser getUser(){return user;}
     public MovieShowtime getShowtime(){return showtime;} public BigDecimal getTotalAmount(){return totalAmount;}

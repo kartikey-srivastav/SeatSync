@@ -18,7 +18,7 @@ Application services
   └── BookingService (@Transactional)
        │ Spring Data JPA / Hibernate
        ▼
-MySQL 8.4 / InnoDB
+PostgreSQL 16
   ├── Flyway-owned schema
   ├── show_seats row locks
   ├── foreign keys + unique constraints

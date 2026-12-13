@@ -1,6 +1,8 @@
 package com.portal.movies.domain;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.LocalDateTime;
 
 @Entity
@@ -10,6 +12,7 @@ import java.time.LocalDateTime;
 public class MovieShowtime {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
     @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "movie_id", nullable = false) private Movie movie;
+    @JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)
     @Column(name = "starts_at", nullable = false) private LocalDateTime startsAt;
     @Column(nullable = false, length = 120) private String venue;
     @Column(name = "screen_name", nullable = false, length = 30) private String screenName;

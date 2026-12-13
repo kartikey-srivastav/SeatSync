@@ -16,7 +16,10 @@ import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.mysql.MySQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.images.builder.ImageFromDockerfile;
+import org.testcontainers.utility.DockerImageName;
+import java.nio.file.Path;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import java.math.BigDecimal;
@@ -28,24 +31,27 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.stream.Collectors;
+import org.springframework.http.HttpStatus;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(properties = "app.demo-schedule.enabled=true")
-@Testcontainers(disabledWithoutDocker = true)
+@Testcontainers
 class BookingConcurrencyTest {
     // The Testcontainers JUnit extension owns this resource and stops it after the test class.
     @SuppressWarnings("resource")
     @Container
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse(
+            new ImageFromDockerfile().withFileFromPath("Dockerfile", Path.of("../postgres/Dockerfile")).get())
+            .asCompatibleSubstituteFor("postgres"))
             .withDatabaseName("movie_portal_test").withUsername("test").withPassword("test");
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        registry.add("spring.datasource.username", MYSQL::getUsername);
-        registry.add("spring.datasource.password", MYSQL::getPassword);
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
     }
 
     @Autowired BookingService bookingService;
@@ -67,19 +73,9 @@ class BookingConcurrencyTest {
         LocalDateTime scheduledStart = LocalDate.now(ZoneId.of("Asia/Kolkata"))
                 .plusDays(14).atTime(20, 45);
 
-        // Read all rows for this movie and compare in Java. Avoid a database range predicate here,
-        // since date/time parameter binding differs between JDBC and JPA for DATETIME columns.
-        List<MovieShowtime> movieShowtimes = showtimes.findAll().stream()
-                .filter(show -> demoMovie.getId().equals(show.getMovie().getId()))
-                .toList();
-        MovieShowtime futureShow = movieShowtimes.stream()
-                .filter(show -> show.getStartsAt().equals(scheduledStart))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError(
-                        "Rolling schedule should create a showtime at " + scheduledStart
-                                + "; showtimes returned by JPA: "
-                                + movieShowtimes.stream().map(show -> show.getStartsAt().toString())
-                                        .sorted().collect(Collectors.joining(", "))));
+        var day = showtimes.findByMovie_IdAndStartsAtAfterOrderByStartsAtAsc(demoMovie.getId(), scheduledStart.minusSeconds(1));
+        MovieShowtime futureShow = day.stream().filter(show -> show.getStartsAt().equals(scheduledStart))
+                .findFirst().orElseThrow(() -> new AssertionError("Missing cinema-local show at " + scheduledStart));
 
         assertEquals(80, seats.findByShowtime_IdOrderByRowLabelAscSeatNumberAsc(futureShow.getId()).size(),
                 "each new demo showtime should receive its 80-seat map");
@@ -110,12 +106,42 @@ class BookingConcurrencyTest {
         }
     }
 
+    @Test
+    void persistedExpiryAndReceiptMatchTheCheckoutResponses() {
+        AppUser user = users.saveAndFlush(new AppUser("Ticket Viewer", "receipt@example.test", "fixture"));
+        var show = showtimes.findByStartsAtAfterOrderByStartsAtAsc(
+                LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(14).atStartOfDay()).getFirst();
+        var hold = bookingService.createHold(show.getId(), user.getId(), new BookingDtos.HoldRequest(List.of("A1")));
+        var seat = seats.findByShowtime_IdOrderByRowLabelAscSeatNumberAsc(show.getId()).getFirst();
+        assertEquals(hold.expiresAt(), seat.getHoldExpiresAt());
+        var receipt = bookingService.confirmHold(user.getId(), new BookingDtos.ConfirmRequest(hold.holdToken()));
+        assertEquals(List.of(receipt), bookingService.myBookings(user.getId()));
+    }
+
+    @Test
+    void conflictingMultiSeatHoldLeavesOtherSeatAvailable() {
+        AppUser user = users.saveAndFlush(new AppUser("Group Viewer", "group@example.test", "fixture"));
+        Movie movie = movies.findAllByOrderByTitleAsc().getFirst();
+        MovieShowtime show = showtimes.saveAndFlush(new MovieShowtime(movie,
+                LocalDateTime.now().plusDays(1), "Test Cinema", "Group Test"));
+        seats.saveAllAndFlush(List.of(new ShowSeat(show, "A1", "A", 1, new BigDecimal("320.00")),
+                new ShowSeat(show, "A2", "A", 2, new BigDecimal("320.00"))));
+        var hold = bookingService.createHold(show.getId(), user.getId(), new BookingDtos.HoldRequest(List.of("A2")));
+        var error = assertThrows(ApiException.class, () -> bookingService.createHold(show.getId(), user.getId(),
+                new BookingDtos.HoldRequest(List.of("A1", "A2"))));
+        assertEquals(HttpStatus.CONFLICT, error.getStatus());
+        var rows = seats.findByShowtime_IdOrderByRowLabelAscSeatNumberAsc(show.getId());
+        assertEquals(com.portal.movies.domain.SeatStatus.AVAILABLE, rows.getFirst().getStatus());
+        assertEquals(hold.holdToken(), rows.getLast().getHoldToken());
+    }
+
     private boolean attemptHold(CountDownLatch start, Long userId, Long showtimeId) throws Exception {
         start.await();
         try {
             bookingService.createHold(showtimeId, userId, new BookingDtos.HoldRequest(List.of("C4")));
             return true;
         } catch (ApiException expectedConflict) {
+            assertEquals(HttpStatus.CONFLICT, expectedConflict.getStatus());
             return false;
         }
     }
