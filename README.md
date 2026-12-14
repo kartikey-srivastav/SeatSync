@@ -1,6 +1,6 @@
 <div align="center">
 
-![Animated theater marquee: Digital Movie Ticket Portal](docs/media/theater-marquee.svg)
+# SeatSync
 
 
 ### A cinematic full-stack movie booking experience
@@ -43,7 +43,7 @@
 
 ## 🎞️ Project Overview
 
-**Digital Movie Ticket Portal** is a portfolio-focused, full-stack cinema booking application. Its frontend is a React single-page application; the REST API is built with Java and Spring Boot; PostgreSQL stores users, movies, showtimes, seats, holds, and bookings.
+**SeatSync** is a portfolio-focused, full-stack cinema booking application. Its frontend is a React single-page application; the REST API is built with Java and Spring Boot; PostgreSQL stores users, movies, showtimes, seats, holds, and bookings.
 
 The main engineering focus is **concurrency-safe seat booking**. Seat availability is enforced by the backend and database, not trusted to the browser. The booking service uses transactional row locks, expiring holds, and database constraints so concurrent requests cannot successfully claim the same seat.
 
@@ -51,7 +51,7 @@ The main engineering focus is **concurrency-safe seat booking**. Seat availabili
 
 ## 🎥 Animated UI Showcase
 
-The theater marquee above animates its lights and title. This gallery moves **from left to right** through the main states already present in the Luma React application.
+This gallery illustrates the original upstream cinema interface. SeatSync retains its discovery and booking flow.
 
 ![Animated left-to-right gallery of the Discover, showtime selection, seat map, booking confirmation, and My Tickets views](docs/media/cinema-showcase.svg)
 
@@ -356,6 +356,14 @@ Get-ChildItem .\target\surefire-reports\*.txt |
 ```
 
 The PostgreSQL integration tests cover the rolling cinema-local schedule, the 80-seat map, competing holds, atomic rejection of a conflicting group hold, and round trips for hold expiry and booking receipts. A separate unit test checks duplicate labels before locking.
+
+### Rendered checkout checks
+
+From `frontend/`, run `npm ci`, then `npm run test:browser` against a running local SeatSync Compose stack. The suite uses Node's test runner and the development-only Playwright Core driver with installed Microsoft Edge. Set `SEATSYNC_BROWSER=chrome` to use installed Google Chrome. The driver adds no browser download or application bundle dependency.
+
+These checks create unique local demo accounts and confirmed demo bookings. They use the rolling sample schedule and take about five minutes because one recovered reservation expires against the real server clock. Screenshots are written to ignored `backend/target/phase6-screens/`. Run `npm test` for the fast checkout and seat-feed tests.
+
+After sign-in, active reservations appear above the catalogue. Reopen a reservation to confirm or release it before its original deadline. Multiple groups for the same show have separate controls. A pending confirmation can be retried in the same tab with its original identity after a lost response. Ticket totals describe simulated bookings.
 
 ### Frontend build check
 
