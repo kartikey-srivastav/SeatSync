@@ -33,7 +33,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
             } catch (DataAccessException ex) {
-                logger.error("Account lookup failed during authentication", ex);
+                logger.error("Account lookup failed during authentication");
                 response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
                 return;
             } catch (JwtException | IllegalArgumentException ignored) {

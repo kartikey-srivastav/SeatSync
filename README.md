@@ -7,7 +7,7 @@
 
 [![CI](https://github.com/kartikey-srivastav/SeatSync/actions/workflows/ci.yml/badge.svg)](https://github.com/kartikey-srivastav/SeatSync/actions/workflows/ci.yml)
 ![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-6DB33F?logo=springboot&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.3-6DB33F?logo=springboot&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4479A1?logo=postgresql&logoColor=white)
@@ -51,6 +51,10 @@ The main engineering focus is **concurrency-safe seat booking**. Seat availabili
 
 ## 🎥 Animated UI Showcase
 
+The upstream MIT project supplied the original catalog, interface and booking flow. SeatSync added the PostgreSQL migration, transactional checkout hardening, cross-instance live availability, recoverable reservations and isolated engineering verification. Checkout simulates a booking without transferring money.
+
+Read the [architecture](docs/architecture.md), [operating guide](docs/operations.md) and [performance report](docs/performance.md).
+
 This gallery illustrates the original upstream cinema interface. SeatSync retains its discovery and booking flow.
 
 ![Animated left-to-right gallery of the Discover, showtime selection, seat map, booking confirmation, and My Tickets views](docs/media/cinema-showcase.svg)
@@ -80,7 +84,7 @@ This gallery illustrates the original upstream cinema interface. SeatSync retain
 | Layer | Technology |
 |---|---|
 | Language/runtime | Java 21 |
-| Backend | Spring Boot 4.1.1, Spring Web MVC, Spring Security, JWT, Spring Data JPA, Hibernate |
+| Backend | Spring Boot 4.1.3, Spring Web MVC, Spring Security, JWT, Spring Data JPA, Hibernate |
 | Database | PostgreSQL 16 |
 | Live availability | Spring WebSocket and Redis 7 Pub/Sub |
 | Database migrations | Flyway |
@@ -171,7 +175,7 @@ if (-not (Test-Path .env)) {
 }
 ```
 
-The example values are for local development only. Read [Environment Configuration](#-environment-configuration) before using the project in a shared or deployed environment.
+Set `JWT_SECRET` in `.env` to a newly generated Base64 key before starting Compose. See the generation command under Environment Configuration. The example database credentials are for local development only. Read [Environment Configuration](#-environment-configuration) before using the project in a shared or deployed environment.
 
 ### 3. Build and start the full stack
 
@@ -270,8 +274,8 @@ $env:DB_USERNAME = "movie_app"
 $env:DB_PASSWORD = "movie_app_dev_only"
 $env:DEMO_SCHEDULE_ENABLED = "true"
 
-# Development-only secret from .env.example. Replace it if you changed JWT_SECRET in .env.
-$env:JWT_SECRET = "bXktZGV2ZWxvcG1lbnQtc2VjcmV0LWtleS1mb3ItbW92aWUtcG9ydGFsLTIwMjY="
+# Generate a local signing key for this backend session.
+$env:JWT_SECRET = node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
 
 .\mvnw.cmd -B spring-boot:run
 ```
@@ -313,7 +317,7 @@ The root `.env.example` lists the variables consumed by Docker Compose:
 | `LIVE_ORIGINS` | Comma-separated frontend origins for WebSocket and REST access | Defaults to localhost and 127.0.0.1 on ports 5173 and 8084 |
 | `REDIS_HOST`, `REDIS_PORT` | Broker for a directly launched API | Defaults to localhost:6379. Compose uses redis:6379 on its internal network and publishes no Redis host port. |
 | `DB_PASSWORD` | Password for the `movie_app` database user | Must match between PostgreSQL and the API |
-| `JWT_SECRET` | Signs JWT authentication tokens | Use a newly generated secret outside local development |
+| `JWT_SECRET` | Signs JWT authentication tokens | Required Base64 signing key generated per environment |
 | `DEMO_SCHEDULE_ENABLED` | Enables rolling demo showtime generation | `true` for the sample catalogue |
 
 Showtimes are cinema-local wall times in `Asia/Kolkata`. Hold expiries and booking timestamps are absolute instants. The SeatSync PostgreSQL image also accepts the equivalent `Asia/Calcutta` zone name sent by some Windows JDBC clients.
@@ -357,11 +361,25 @@ Get-ChildItem .\target\surefire-reports\*.txt |
 
 The PostgreSQL integration tests cover the rolling cinema-local schedule, the 80-seat map, competing holds, atomic rejection of a conflicting group hold, and round trips for hold expiry and booking receipts. A separate unit test checks duplicate labels before locking.
 
+### REST API overview
+
+Paths are relative to `/api`. Protected calls use `Authorization: Bearer <JWT>`. Swagger UI provides request and response schemas.
+
+| Operation | Endpoint | Access and result |
+|---|---|---|
+| Register or sign in | `POST /auth/register`, `POST /auth/login` | Public. Returns a bearer token and account summary. |
+| Browse | `GET /movies`, `GET /shows`, `GET /movies/{movieId}/shows` | Public catalog and cinema-local schedules. |
+| Inspect seats | `GET /shows/{showtimeId}/seats` | Public authoritative snapshot with an optional next-expiry refresh delay. |
+| Reserve | `POST /shows/{showtimeId}/holds` | Authenticated. Submit one to eight labels to receive a hold token and deadline. |
+| Recover or release | `GET /holds/me`, `DELETE /holds/{holdToken}` | The authenticated owner's groups. Release is repeatable. |
+| Confirm | `POST /holds/confirm` | Submit the original hold token. A committed owner retry returns the original receipt with HTTP 201. |
+| Ticket history | `GET /bookings/me` | The authenticated owner's receipts. |
+
 ### Rendered checkout checks
 
-From `frontend/`, run `npm ci`, then `npm run test:browser` against a running local SeatSync Compose stack. The suite uses Node's test runner and the development-only Playwright Core driver with installed Microsoft Edge. Set `SEATSYNC_BROWSER=chrome` to use installed Google Chrome. The driver adds no browser download or application bundle dependency.
+From `frontend/`, run `npm ci`, then `npm run test:browser` to start a fresh isolated SeatSync Compose stack. The suite uses Node's test runner and the development-only Playwright Core driver with installed Microsoft Edge. Set `SEATSYNC_BROWSER=chrome` to use installed Google Chrome. The driver adds no browser download or application bundle dependency.
 
-These checks create unique local demo accounts and confirmed demo bookings. They use the rolling sample schedule and take about five minutes because one recovered reservation expires against the real server clock. Screenshots are written to ignored `backend/target/phase6-screens/`. Run `npm test` for the fast checkout and seat-feed tests.
+These checks create unique local demo accounts and confirmed demo bookings. They use the rolling sample schedule and take about five minutes because one recovered reservation expires against the real server clock. Screenshots are written to ignored `backend/target/seatsync-test-<uuid>/`. Run `npm test` for the fast checkout and seat-feed tests.
 
 After sign-in, active reservations appear above the catalogue. Reopen a reservation to confirm or release it before its original deadline. Multiple groups for the same show have separate controls. A pending confirmation can be retried in the same tab with its original identity after a lost response. Ticket totals describe simulated bookings.
 
@@ -376,7 +394,7 @@ npm run build
 
 ### GitHub Actions
 
-[View workflow runs](https://github.com/kartikey-srivastav/SeatSync/actions). CI uses Java 21 and Node.js 22. It runs backend Maven verification (including PostgreSQL and Redis through Testcontainers), tests the seat feed and builds the React frontend for each push and pull request.
+[View workflow runs](https://github.com/kartikey-srivastav/SeatSync/actions). CI uses Java 21 and Node.js 22. It runs backend Maven verification (including PostgreSQL and Redis through Testcontainers), checks frontend tests and build, runs isolated Chromium checkout, builds Docker images and checks dependency advisories. Performance testing runs on manual dispatch.
 
 ## 🗂️ Project Structure
 
@@ -448,7 +466,7 @@ This repository is intended for local use and technical demonstration.
 - Checkout is simulated: there is no payment gateway, card handling, or refund workflow.
 - There is no admin dashboard for managing movies or showtimes; the sample catalogue is supplied through Flyway and the demo schedule seeder.
 - Email notifications and QR-code tickets are not implemented.
-- Before any public deployment, add production secret management, rate limiting, deployment-specific CORS/HTTPS configuration, monitoring, and a reviewed authentication/token lifecycle.
+- Shared deployments require secret management, TLS, explicit origins, trusted ingress, alert thresholds and tested restore procedures. Gateway limits apply per instance and TCP peer.
 
 ## 🧭 Roadmap
 
@@ -457,7 +475,7 @@ Potential future additions, intentionally outside the current MVP:
 - Admin screens for films, cinemas, pricing, and showtimes.
 - Real payment-provider integration with idempotency and refund flows.
 - Downloadable QR ticket and email confirmation.
-- Rate limiting, observability, and production deployment.
+- Deployment-specific alerting, capacity testing and recovery rehearsals.
 
 ## 📄 License
 

@@ -23,8 +23,13 @@ public class SeatNotifications implements MessageListener {
     private final ObjectMapper json;
     private final TaskExecutor executor;
 
+    private final io.micrometer.core.instrument.Counter failures;
+    private final io.micrometer.core.instrument.Counter rejected;
+
     SeatNotifications(StringRedisTemplate redis, LiveSockets sockets, ObjectMapper json,
-                      @Qualifier("seatPublisherExecutor") TaskExecutor executor) {
+                      @Qualifier("seatPublisherExecutor") TaskExecutor executor, io.micrometer.core.instrument.MeterRegistry metrics) {
+        failures = metrics.counter("seatsync.redis.publish.failures");
+        rejected = metrics.counter("seatsync.redis.publish.rejected");
         this.redis = redis;
         this.sockets = sockets;
         this.json = json;
@@ -36,10 +41,10 @@ public class SeatNotifications implements MessageListener {
         try {
             executor.execute(() -> {
                 try { redis.convertAndSend(LiveConfig.CHANNEL, json.writeValueAsString(change)); }
-                catch (RuntimeException offline) { log.warn("Availability notification could not be published", offline); }
+                catch (RuntimeException offline) { failures.increment(); log.debug("Availability notification could not be published"); }
             });
         } catch (RejectedExecutionException busy) {
-            log.warn("Availability queue full or stopping; clients will reconcile");
+            rejected.increment();
         }
     }
 

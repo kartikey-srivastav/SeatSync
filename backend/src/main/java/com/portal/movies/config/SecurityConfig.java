@@ -37,6 +37,12 @@ public class SecurityConfig {
                 .httpBasic(basic -> basic.disable())
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/actuator/metrics", "/actuator/metrics/**").access((authn, context) -> {
+                            String peer = context.getRequest().getRemoteAddr();
+                            return new org.springframework.security.authorization.AuthorizationDecision(
+                                    "127.0.0.1".equals(peer) || "0:0:0:0:0:0:0:1".equals(peer) || "::1".equals(peer));
+                        })
+                        .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers("/api/auth/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/movies/**", "/api/shows/**", "/ws/shows/*").permitAll()
                         .anyRequest().authenticated())

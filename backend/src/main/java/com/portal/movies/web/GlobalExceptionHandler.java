@@ -60,7 +60,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String, Object>> handleUnexpected(Exception ex) {
-        log.error("Unexpected request failure", ex);
+        log.error("Unexpected request failure type={}", ex.getClass().getSimpleName());
         return ResponseEntity.status(500).body(body(500, "Unexpected server error."));
     }
 

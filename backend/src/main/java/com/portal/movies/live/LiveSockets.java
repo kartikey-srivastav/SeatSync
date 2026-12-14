@@ -13,6 +13,10 @@ public class LiveSockets extends TextWebSocketHandler {
     private record Viewer(long show, WebSocketSession socket) {}
     private final ConcurrentHashMap<String, Viewer> viewers = new ConcurrentHashMap<>();
 
+    public LiveSockets(io.micrometer.core.instrument.MeterRegistry metrics) {
+        metrics.gauge("seatsync.websocket.connections", viewers, java.util.Map::size);
+    }
+
     @Override
     public void afterConnectionEstablished(WebSocketSession socket) throws IOException {
         var path = socket.getUri().getPath();

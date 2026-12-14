@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "test:browser": "node --test browser/checkout.test.mjs",
+    "test:browser": "node ../tools/isolated.mjs browser",
     "test": "node --experimental-strip-types --test test/*.test.mjs",
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",

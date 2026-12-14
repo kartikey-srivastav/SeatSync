@@ -4,9 +4,10 @@ import { mkdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
 
-const base = process.env.SEATSYNC_TEST_URL || 'http://127.0.0.1:8084'
-if (!['localhost', '127.0.0.1'].includes(new URL(base).hostname)) throw Error('Browser fixtures require local SeatSync')
-const shots = '../backend/target/phase6-screens'
+import { fixtureUrl } from '../../tools/fixture-url.mjs'
+
+const base = fixtureUrl(process.env.SEATSYNC_TEST_PROJECT)
+const shots = process.env.SEATSYNC_EVIDENCE
 let browser
 before(async () => {
   await mkdir(shots, { recursive: true })
@@ -66,7 +67,7 @@ async function eventually(fn,ms=15000) {
   assert.fail('Expected UI state did not appear before deadline')
 }
 
-describe('SeatSync rendered checkout', { concurrency:true }, () => {
+describe('SeatSync rendered checkout', { concurrency:false }, () => {
   it('registers, logs in, recovers after reload, retries a lost confirmation once and displays its original receipt', async t => {
     const p=await viewer(t); const account=await signup(p)
     await p.getByTitle('Sign out').click(); await auth(p,account,false)
@@ -77,16 +78,22 @@ describe('SeatSync rendered checkout', { concurrency:true }, () => {
     assert.equal(await p.locator('.seat').count(),80)
     const deadline=Date.parse(original.expiresAt)
     assert.ok(deadline>Date.now())
+    const deliver = Promise.withResolvers()
     let firstReceipt, calls=0
     await p.route('**/api/holds/confirm',async route=>{
       calls++
       assert.equal(route.request().postDataJSON().holdToken,original.holdToken)
       const response=await route.fetch(); assert.equal(response.status(),201)
       const receipt=await response.json()
-      if(calls===1) {firstReceipt=receipt; await route.abort('failed')}
+      if(calls===1) {firstReceipt=receipt; await deliver.promise; await route.abort('failed')}
       else {assert.deepEqual(receipt,firstReceipt);await route.fulfill({response})}
     })
-    await p.getByRole('button',{name:/Confirm booking/}).dblclick({delay:10,force:true})
+    // Wait for recovery to enable confirmation and keep the first response pending through both clicks.
+    try {
+      await p.getByRole('button',{name:/Confirm booking/}).dblclick({delay:10})
+    } finally {
+      deliver.resolve()
+    }
     await button(p,'Retry original confirmation').waitFor()
     assert.equal(calls,1)
     await p.reload(); await button(p,'Retry original confirmation').click()

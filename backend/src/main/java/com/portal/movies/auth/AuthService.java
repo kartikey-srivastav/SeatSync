@@ -39,7 +39,7 @@ public class AuthService {
     }
 
     private AuthDtos.AuthResponse response(AppUser user) {
-        return new AuthDtos.AuthResponse(jwtService.issue(user.getId(), user.getEmail()), "Bearer", expirationMinutes*60,
+        return new AuthDtos.AuthResponse(jwtService.issue(user.getId()), "Bearer", expirationMinutes*60,
                 new AuthDtos.UserView(user.getId(), user.getDisplayName(), user.getEmail()));
     }
 }

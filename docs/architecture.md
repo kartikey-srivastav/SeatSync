@@ -25,6 +25,48 @@ PostgreSQL 16
   └── booking + booking_seats audit snapshot
 ```
 
+## Inventory relationships
+
+```mermaid
+erDiagram
+  MOVIES ||--o{ SHOWTIMES : schedules
+  SHOWTIMES ||--o{ SHOW_SEATS : inventories
+  APP_USERS ||--o{ BOOKINGS : owns
+  SHOWTIMES ||--o{ BOOKINGS : admits
+  BOOKINGS ||--|{ BOOKING_SEATS : snapshots
+  BOOKINGS o|--o{ SHOW_SEATS : allocates
+```
+
+```mermaid
+sequenceDiagram
+  participant A as Browser A via API
+  participant DB as PostgreSQL
+  participant B as Browser B via API
+  A->>DB: Lock requested rows by ascending ID
+  B->>DB: Request overlapping rows and wait
+  DB-->>A: Commit all held seats
+  DB-->>B: Recheck committed state and reject conflicting group
+  A->>DB: Confirm as owner before both deadlines
+  DB-->>A: Commit unique receipt and seat snapshots
+  A->>DB: Retry after lost response
+  DB-->>A: Original owner-scoped receipt
+```
+
+```mermaid
+flowchart LR
+  Commit[PostgreSQL commit] --> Publisher[After-commit executor]
+  Publisher --> Redis[Redis Pub/Sub]
+  Redis --> A[Backend A subscribers]
+  Redis --> B[Backend B subscribers]
+  A --> Browser[Show-specific WebSocket invalidation]
+  B --> Browser
+  Browser --> REST[Read authoritative REST snapshot]
+  Gap[Reconnect, visibility, expiry or lost heartbeat] --> REST
+  REST --> DB[(PostgreSQL inventory)]
+```
+
+Pub/Sub carries show ID, seat labels, change type and an opaque revision. It has no durable replay. Browser request generations discard obsolete snapshots. Authenticated hold recovery restores checkout controls independently of the public seat feed.
+
 ## Booking state model
 
 ```text

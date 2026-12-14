@@ -2,7 +2,10 @@ package com.portal.movies.auth;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
+import java.util.HexFormat;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -17,19 +20,29 @@ public class JwtService {
 
     public JwtService(@Value("${app.jwt.secret}") String base64Secret,
                       @Value("${app.jwt.expiration-minutes:120}") long expirationMinutes) {
-        this.key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(base64Secret));
+        byte[] decoded = Base64.getDecoder().decode(base64Secret);
+        try {
+            String fingerprint = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(decoded));
+            if (fingerprint.equals("d46f4becca8f7daa39542fd9967b4cf12bfdf38f84f3c2dd5bb91a7528f4a7a4")) {
+                throw new IllegalArgumentException("Replace the retired demo JWT_SECRET before starting SeatSync");
+            }
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+        this.key = Keys.hmacShaKeyFor(decoded);
         this.expirationMinutes = expirationMinutes;
     }
 
-    public String issue(Long userId, String email) {
+    public String issue(Long userId) {
         Instant now = Instant.now();
-        return Jwts.builder().subject(userId.toString()).claim("email", email)
+        return Jwts.builder().subject(userId.toString())
                 .issuedAt(Date.from(now)).expiration(Date.from(now.plusSeconds(expirationMinutes * 60)))
                 .signWith(key).compact();
     }
 
     public Long parseUserId(String token) {
         Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+        if (claims.getExpiration() == null) throw new IllegalArgumentException("Missing expiration");
         return Long.valueOf(claims.getSubject());
     }
 }

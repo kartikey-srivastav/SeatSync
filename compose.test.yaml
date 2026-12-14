@@ -1,0 +1,15 @@
+# Used by tools/isolated.mjs with a new project name on every invocation.
+services:
+  redis:
+    tmpfs:
+      - /data
+  postgres:
+    ports: !reset []
+    volumes: !override
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+  backend:
+    ports: !reset []
+  frontend:
+    ports: !override
+      - "127.0.0.1::80"
