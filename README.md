@@ -24,14 +24,14 @@
 ## 🍿 Table of Contents
 
 - [Project Overview](#-project-overview)
-- [Animated UI Showcase](#-animated-ui-showcase)
+- [Project origins](#project-origins)
 - [Features](#-features)
 - [Technology Stack](#-technology-stack)
 - [Architecture](#-architecture)
 - [Prerequisites](#-prerequisites)
 - [Quick Start (Recommended)](#-quick-start-recommended)
 - [Application URLs](#-application-urls)
-- [How to Use the Portal](#-how-to-use-the-portal)
+- [How to Use SeatSync](#-how-to-use-seatsync)
 - [Run Without Docker](#-run-without-docker)
 - [Environment Configuration](#-environment-configuration)
 - [Testing](#-testing)
@@ -49,17 +49,13 @@ The main engineering focus is **concurrency-safe seat booking**. Seat availabili
 
 > **Project scope:** this is a runnable demo/portfolio MVP. Checkout confirms a demo reservation and does **not** process or charge a real payment.
 
-## 🎥 Animated UI Showcase
+## Project origins
 
-The upstream MIT project supplied the original catalog, interface and booking flow. SeatSync added the PostgreSQL migration, transactional checkout hardening, cross-instance live availability, recoverable reservations and isolated engineering verification. Checkout simulates a booking without transferring money.
+[**kartikey-srivastav**](https://github.com/kartikey-srivastav) maintains SeatSync. The project builds on [Digital Movie Ticket Portal](https://github.com/Sai-Srinivas-P/DIGITAL-MOVIE-TICKET-PORTAL/tree/0aceb48bf524d65c86faf4eab5cbe63124b014fa), an MIT-licensed application by **Sai Srinivas Patibandla**. The original implementation supplied the React interface, Spring Boot API, authentication, catalogue, MySQL schema, seat holds, transactional locking and booking history.
 
-Read the [architecture](docs/architecture.md), [operating guide](docs/operations.md) and [performance report](docs/performance.md).
+SeatSync migrated persistence to PostgreSQL and added owner-scoped confirmation retries, show-start cutoffs, reservation recovery, Redis and WebSocket updates across instances, a revised checkout interface, observability and isolated browser and load testing.
 
-This gallery illustrates the original upstream cinema interface. SeatSync retains its discovery and booking flow.
-
-![Animated left-to-right gallery of the Discover, showtime selection, seat map, booking confirmation, and My Tickets views](docs/media/cinema-showcase.svg)
-
-<sub>The gallery is an illustrative UI-flow preview, not a live capture. Ticket codes, seat selections, and totals shown in the gallery are examples, not real bookings.</sub>
+Read the [architecture](docs/architecture.md), [operating guide](docs/operations.md), [performance report](docs/performance.md) and [third-party acknowledgements](docs/acknowledgements.md).
 
 ## ✨ Features
 
@@ -76,7 +72,7 @@ This gallery illustrates the original upstream cinema interface. SeatSync retain
 | 🗃️ Schema migrations | Flyway manages versioned PostgreSQL schema and initial sample data. Hibernate validates the schema on startup. |
 | 📘 API documentation | OpenAPI/Swagger UI documents the REST API. |
 | 🐳 Local environment | Docker Compose starts PostgreSQL, Redis, the Spring Boot API, and the built frontend. |
-| 🧪 Automated checks | JUnit 5, Spring Boot Test, Mockito, and PostgreSQL and Redis Testcontainers, two running API instances, and Node seat-feed tests. |
+| 🧪 Automated checks | JUnit Jupiter, Spring Boot Test, Mockito, and PostgreSQL and Redis Testcontainers, two running API instances, and Node seat-feed tests. |
 | ⚙️ Continuous integration | GitHub Actions verifies the backend and builds the frontend on pushes and pull requests. |
 
 ## 🧰 Technology Stack
@@ -90,7 +86,7 @@ This gallery illustrates the original upstream cinema interface. SeatSync retain
 | Database migrations | Flyway |
 | API docs | springdoc OpenAPI / Swagger UI |
 | Frontend | React 19, TypeScript 5.9, Vite 7, Tailwind CSS 4 |
-| Tests | JUnit 5, Mockito, Spring Boot Test, Testcontainers |
+| Tests | JUnit Jupiter, Mockito, Spring Boot Test, Testcontainers |
 | Containers | Docker, Docker Compose, Nginx for the frontend image |
 | CI | GitHub Actions |
 
@@ -161,7 +157,7 @@ These commands are for **Windows PowerShell**. The equivalent Docker commands al
 ### 1. Clone the repository
 
 ```powershell
-git clone https://github.com/kartikey-srivastav/SeatSync.git
+git clone --branch dev https://github.com/kartikey-srivastav/SeatSync.git
 cd SeatSync
 ```
 
@@ -194,7 +190,7 @@ docker compose logs -f backend
 
 Wait for the backend to finish starting. To stop following logs, press `Ctrl+C`; this does not stop the containers.
 
-### 5. Open the portal
+### 5. Open SeatSync
 
 Go to [http://localhost:8084](http://localhost:8084).
 
@@ -202,7 +198,7 @@ Go to [http://localhost:8084](http://localhost:8084).
 
 | Service | URL | Purpose |
 |---|---|---|
-| **Movie portal** | [http://localhost:8084](http://localhost:8084) | Main React application |
+| **SeatSync** | [http://localhost:8084](http://localhost:8084) | Main React application |
 | **Backend health** | [http://localhost:8083/actuator/health](http://localhost:8083/actuator/health) | Health check; a healthy response should report `UP` |
 | **Swagger UI** | [http://localhost:8083/swagger-ui.html](http://localhost:8083/swagger-ui.html) | Explore and try the REST API |
 | OpenAPI JSON | [http://localhost:8083/v3/api-docs](http://localhost:8083/v3/api-docs) | Machine-readable API specification |
@@ -228,9 +224,9 @@ docker compose down
 
 Compose uses the project `seatsync-postgres` and named volume `seatsync-postgres_postgres_data`. PostgreSQL starts with a fresh catalog. Accounts and receipts in an existing MySQL baseline remain in its separate volume.
 
-## 🎫 How to Use the Portal
+## 🎫 How to Use SeatSync
 
-1. Open the movie portal and browse the sample catalogue.
+1. Open SeatSync and browse the sample catalogue.
 2. Choose **Find a showtime** on a film and select a showtime.
 3. Select up to eight available seats on the seat map.
 4. Click **Hold seats**. Sign in or create an account if prompted.
@@ -399,10 +395,11 @@ npm run build
 ## 🗂️ Project Structure
 
 ```text
-DIGITAL-MOVIE-TICKET-PORTAL/
+SeatSync/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                     # Backend verification + frontend build
+│       ├── ci.yml                     # Tests, builds and dependency checks
+│       └── performance.yml            # Manual load tests
 ├── backend/
 │   ├── .mvn/wrapper/                  # Maven Wrapper configuration
 │   ├── src/
@@ -412,6 +409,7 @@ DIGITAL-MOVIE-TICKET-PORTAL/
 │   │   │   ├── catalog/               # Movie/showtime API and demo schedule
 │   │   │   ├── config/                # Security and OpenAPI configuration
 │   │   │   ├── domain/                # JPA entities and seat state
+│   │   │   ├── live/                  # Redis notifications and WebSocket delivery
 │   │   │   ├── repository/             # Spring Data repositories and seat locks
 │   │   │   └── web/                   # API errors and exception handling
 │   │   ├── main/resources/
@@ -419,24 +417,34 @@ DIGITAL-MOVIE-TICKET-PORTAL/
 │   │   │   ├── db/migration/           # Archived MySQL migrations
 │   │   │   └── application.properties
 │   │   └── test/java/com/portal/movies/
-│   │       └── booking/               # PostgreSQL concurrency/schedule + validation tests
+│   │       ├── auth/                  # JWT validation tests
+│   │       └── booking/               # Booking lifecycle, concurrency and live updates
 │   ├── Dockerfile
 │   ├── mvnw / mvnw.cmd
 │   └── pom.xml
 ├── frontend/
 │   ├── src/
 │   │   ├── App.tsx                    # Discover, seat booking, auth, My Tickets UI
+│   │   ├── checkout.ts                # Reservation and receipt recovery
+│   │   ├── seatFeed.ts                # Live availability and reconciliation
 │   │   ├── index.css                  # Theater-inspired responsive styling
 │   │   └── main.tsx
+│   ├── browser/                      # Rendered checkout tests
+│   ├── test/                         # Unit tests
 │   ├── package.json
 │   ├── package-lock.json
 │   ├── vite.config.ts
 │   └── Dockerfile
 ├── docs/
 │   ├── architecture.md                # Architecture notes
-│   └── media/
-│       ├── theater-marquee.svg        # Animated theater-style title
-│       └── cinema-showcase.svg        # Left-to-right animated UI flow
+│   ├── acknowledgements.md           # Project provenance and third-party notices
+│   ├── operations.md                 # Security and observability
+│   ├── performance.md                # Experiments and limitations
+│   └── media/                        # Archived upstream illustrations
+├── postgres/                         # PostgreSQL runtime image
+├── redis/                            # Redis runtime image
+├── tools/                            # Isolated verification and security checks
+├── compose.test.yaml                 # Disposable test configuration
 ├── .env.example                       # Safe-to-commit development template
 ├── compose.yaml                       # PostgreSQL + Redis + backend + frontend
 └── README.md
@@ -479,4 +487,4 @@ Potential future additions, intentionally outside the current MVP:
 
 ## 📄 License
 
-This project is distributed under the [MIT License](LICENSE).
+SeatSync retains the upstream MIT notices in [LICENSE](LICENSE) and [LICENSE.md](LICENSE.md). See [acknowledgements](docs/acknowledgements.md) for third-party components.

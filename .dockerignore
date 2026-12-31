@@ -3,3 +3,12 @@
 **/dist
 **/target
 **/.env
+
+**/.env.*
+**/.npmrc
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.log
+CURRENT_DEVELOPMENT_STATUS.md

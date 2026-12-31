@@ -5,6 +5,11 @@ import { openSeatFeed, type Seat, type FeedStatus } from './seatFeed'
 
 import { api, API_BASE, ApiError, money, dateLabel, cinemaStart, liveGroups, selectedGroup, readAttempt, saveAttempt, type ActiveHold } from './checkout'
 
+// Preserve the venue stored in historical receipts and the original demo migrations.
+function venueLabel(venue: string) {
+  return venue === 'Luma Cinemas · Hyderabad' ? 'SeatSync Cinemas · Hyderabad' : venue
+}
+
 type Movie = { id: number; title: string; genre: string; runtimeMinutes: number; rating: string; language: string; synopsis: string; posterTheme: string }
 type Showtime = { id: number; movieId: number; movieTitle: string; startsAt: string; venue: string; screenName: string }
 type User = { id: number; name: string; email: string }
@@ -416,7 +421,7 @@ export default function App() {
             <select value={day} onChange={e => { setDay(e.target.value); setActiveShow(null); setSeats([]); setPicked([]); setChoice(null) }}>
               {dates.map(d => <option key={d} value={d}>{dateLabel(d + 'T12:00:00', { weekday: 'long', day: 'numeric', month: 'long' })}</option>)}
             </select></label>}
-          {currentShows.length === 0 ? <div className="empty-state compact"><p>No upcoming showtimes are available for this movie.</p></div> : <div className="showtime-grid">{currentShows.filter(s => s.startsAt.startsWith(day)).map(show => <button disabled={cinemaStart(show.startsAt) <= now} key={show.id} className={`showtime-card ${activeShow?.id === show.id ? 'chosen' : ''}`} onClick={() => void chooseShow(show)}><span className="show-date">{dateLabel(show.startsAt, { weekday: 'short', day: 'numeric', month: 'short' })}</span><strong>{dateLabel(show.startsAt, { hour: 'numeric', minute: '2-digit' })}</strong><span>{cinemaStart(show.startsAt) <= now ? 'Show started' : show.screenName}</span><small>{show.venue}</small><span className="show-arrow">↗</span></button>)}</div>}
+          {currentShows.length === 0 ? <div className="empty-state compact"><p>No upcoming showtimes are available for this movie.</p></div> : <div className="showtime-grid">{currentShows.filter(s => s.startsAt.startsWith(day)).map(show => <button disabled={cinemaStart(show.startsAt) <= now} key={show.id} className={`showtime-card ${activeShow?.id === show.id ? 'chosen' : ''}`} onClick={() => void chooseShow(show)}><span className="show-date">{dateLabel(show.startsAt, { weekday: 'short', day: 'numeric', month: 'short' })}</span><strong>{dateLabel(show.startsAt, { hour: 'numeric', minute: '2-digit' })}</strong><span>{cinemaStart(show.startsAt) <= now ? 'Show started' : show.screenName}</span><small>{venueLabel(show.venue)}</small><span className="show-arrow">↗</span></button>)}</div>}
         </section>}
 
         {activeShow && <section className="content-section seat-section" id="seat-picker">
@@ -435,7 +440,7 @@ export default function App() {
                 })}</div><span className="row-label">{group.row}</span></div>)}</div>
               <div className="seat-legend">{[['available','Available'],['selected','Selected'],['yours','Your hold'],['held','Other hold'],['booked','Booked']].map(([style,label]) => <span key={style}><i className={'legend-seat ' + style}/>{label}</span>)}</div>
             </div>
-            <aside className="order-summary"><span className="section-kicker">YOUR ORDER</span><h3>{hold ? 'Your reservation' : picked.length ? `${picked.length} seat${picked.length > 1 ? 's' : ''} selected` : 'Choose your seats'}</h3><p className="summary-show-name">{activeShow.movieTitle}</p><p className="summary-show-time">{dateLabel(activeShow.startsAt)}<br/>{activeShow.venue}</p>
+            <aside className="order-summary"><span className="section-kicker">YOUR ORDER</span><h3>{hold ? 'Your reservation' : picked.length ? `${picked.length} seat${picked.length > 1 ? 's' : ''} selected` : 'Choose your seats'}</h3><p className="summary-show-name">{activeShow.movieTitle}</p><p className="summary-show-time">{dateLabel(activeShow.startsAt)}<br/>{venueLabel(activeShow.venue)}</p>
               {recovering && <p role="status">Checking your active reservations…</p>}
               {forShow.length > 0 && (!hold || forShow.length > 1) && <fieldset className="group-picker"><legend>Choose a reservation</legend>{forShow.map(h => <button disabled={busy} key={h.holdToken} aria-pressed={hold?.holdToken === h.holdToken} onClick={() => setChoice(h.holdToken)}>{h.seats.join(', ')}</button>)}</fieldset>}
               {feedback}
@@ -448,7 +453,7 @@ export default function App() {
           </div>
         </section>}
       </> : <section className="content-section tickets-page"><div className="section-heading"><div><span className="section-kicker">BOOKING HISTORY</span><h2>My tickets<span className="heading-dot">.</span></h2></div><button className="subtle-action" onClick={() => setActivePage('discover')}>← Discover</button></div>
-        {!user ? <div className="empty-state"><span>✳</span><h3>Sign in to see your tickets.</h3><button className="button button-primary" onClick={() => setAuthOpen(true)}>Sign in</button></div> : historyLoading && !bookings.length ? <p role="status">Loading tickets…</p> : historyFailed && !bookings.length ? <button className="button button-outline" onClick={() => token && void refreshBookings(token)}>Retry ticket history</button> : bookings.length === 0 ? <div className="empty-state"><span>✳</span><h3>Your next cinema night starts here.</h3><p>No bookings yet. Find a film and reserve your seats.</p><button className="button button-primary" onClick={() => setActivePage('discover')}>Explore movies</button></div> : <div className="tickets-list">{bookings.map(booking => <article className="ticket-card" key={booking.id}><div className="ticket-card-main"><span className="section-kicker">BOOKING CONFIRMED</span><h3>{booking.movieTitle}</h3><p>{dateLabel(booking.startsAt)} · {booking.screenName}</p><p>{booking.venue}</p><div className="ticket-seat-tags">{booking.seats.map(seat => <span key={seat}>{seat}</span>)}</div></div><div className="ticket-card-side"><span>BOOKING CODE</span><strong>{booking.bookingCode}</strong><span>BOOKING TOTAL · DEMO</span><strong>{money(Number(booking.totalAmount))}</strong></div></article>)}</div>}
+        {!user ? <div className="empty-state"><span>✳</span><h3>Sign in to see your tickets.</h3><button className="button button-primary" onClick={() => setAuthOpen(true)}>Sign in</button></div> : historyLoading && !bookings.length ? <p role="status">Loading tickets…</p> : historyFailed && !bookings.length ? <button className="button button-outline" onClick={() => token && void refreshBookings(token)}>Retry ticket history</button> : bookings.length === 0 ? <div className="empty-state"><span>✳</span><h3>Your next cinema night starts here.</h3><p>No bookings yet. Find a film and reserve your seats.</p><button className="button button-primary" onClick={() => setActivePage('discover')}>Explore movies</button></div> : <div className="tickets-list">{bookings.map(booking => <article className="ticket-card" key={booking.id}><div className="ticket-card-main"><span className="section-kicker">BOOKING CONFIRMED</span><h3>{booking.movieTitle}</h3><p>{dateLabel(booking.startsAt)} · {booking.screenName}</p><p>{venueLabel(booking.venue)}</p><div className="ticket-seat-tags">{booking.seats.map(seat => <span key={seat}>{seat}</span>)}</div></div><div className="ticket-card-side"><span>BOOKING CODE</span><strong>{booking.bookingCode}</strong><span>BOOKING TOTAL · DEMO</span><strong>{money(Number(booking.totalAmount))}</strong></div></article>)}</div>}
       </section>}
     </main>
 

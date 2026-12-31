@@ -2,8 +2,8 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>com.portal</groupId><artifactId>movie-ticket-api</artifactId><version>1.0.0</version>
-  <name>Digital Movie Ticket Portal API</name>
+  <groupId>com.portal</groupId><artifactId>seatsync-api</artifactId><version>1.0.0</version>
+  <name>SeatSync API</name>
   <properties><java.version>21</java.version><maven.compiler.release>21</maven.compiler.release><spring-boot.version>4.1.4</spring-boot.version><jjwt.version>0.12.6</jjwt.version>
   </properties>
   <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>4.1.4</version><relativePath/></parent>

@@ -10,3 +10,23 @@
 **/dist/
 **/.vite/
 *.log
+
+# Local credentials and environment overrides
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+
+# Local verification and editor output
+*.tsbuildinfo
+*.tmp
+*.swp
+*~
+__pycache__/
+coverage/
+playwright-report/
+test-results/
+benchmarks/results/
+k6-results*.json
+trivy-report*.json

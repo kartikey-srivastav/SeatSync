@@ -68,6 +68,21 @@ async function eventually(fn,ms=15000) {
 }
 
 describe('SeatSync rendered checkout', { concurrency:false }, () => {
+  it('shows SeatSync branding in the browser, demo venue and API documentation', async t => {
+    const p = await viewer(t)
+    assert.equal(await p.title(), 'SeatSync | Movie tickets')
+    await p.getByRole('link', {name:'SeatSync home'}).first().waitFor()
+    const icon = await p.locator('link[rel="icon"]').getAttribute('href')
+    assert.equal(icon, '/seatsync.svg')
+    const response = await p.request.get(base + icon)
+    assert.equal(response.status(), 200)
+    assert.match(response.headers()['content-type'], /image\/svg\+xml/)
+    const api = await p.request.get(base + '/v3/api-docs')
+    assert.equal((await api.json()).info.title, 'SeatSync API')
+    await p.getByRole('button', {name:/Find a showtime/}).first().click()
+    await p.getByText('SeatSync Cinemas · Hyderabad', {exact:true}).first().waitFor()
+  })
+
   it('registers, logs in, recovers after reload, retries a lost confirmation once and displays its original receipt', async t => {
     const p=await viewer(t); const account=await signup(p)
     await p.getByTitle('Sign out').click(); await auth(p,account,false)
