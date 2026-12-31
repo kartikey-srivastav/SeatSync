@@ -2,6 +2,31 @@
 
 Run `node tools/isolated.mjs load` from the repository root with Docker Desktop and Node 22+. The launcher chooses its network, project, credentials and PostgreSQL fixtures. k6 1.4.2 connects to the backend over the temporary Docker bridge. Separate browser checks cover the Nginx path.
 
+## Release candidate on Spring Boot 4.1.4
+
+The December 31, 2026 run used the application sources committed as `51b4401` (base `54b4a80` plus the verified JWT patch). Same k6 profiles and local Docker Desktop host as below, with two Java 21 instances, PostgreSQL 16.16 on tmpfs and Redis 7. The early stages overlapped other local verification work. These are workload requests excluding setup, divided by total elapsed time including setup. Latency is per HTTP request.
+
+| Scenario | Requests | Requests/s | p95 ms |
+|---|---:|---:|---:|
+| 01-read-1 | 520 | 17.2 | 13.63 |
+| 02-read-10 | 5532 | 183.2 | 7.24 |
+| 03-read-25 | 14100 | 467.0 | 5.93 |
+| 04-read-50 | 28336 | 935.1 | 5.55 |
+| 05-read-100 | 54596 | 1802.3 | 17.15 |
+| 06-read-10 | 5680 | 187.5 | 3.94 |
+| 07-reserve-1 | 20 | 56.4 | 31.65 |
+| 08-reserve-25 | 500 | 243.7 | 31.48 |
+| 09-contend-25 | 26 | 15.1 | 41.45 |
+| 10-confirm-25 | 75 | 44.3 | 38.81 |
+| 11-retry-25 | 50 | 320.2 | 39.65 |
+| 12-live-10 | 20 | 5.8 | 9.29 |
+| 13-confirm-10 | 30 | 42.1 | 20.65 |
+| 14-live-10 | 20 | 3.4 | 43.76 |
+
+At 100 read VUs throughput fell 2.6% relative to the 4.1.3 run and request p95 rose from 6.9 to 17.15 ms. Cross-instance notification medians were 53 ms before the outage and 48.5 ms after recovery, compared with 16.5 ms after recovery previously. These short, unpaired runs cannot isolate the cause or predict production performance.
+
+All 14 stages passed with zero unexpected errors, request timeouts, inconsistent bookings or residual holds. The overlap test produced one booking and 24 conflicts. Shared retries produced one booking from 50 calls. Ten bookings completed with replay during the Redis outage. The separate lock test returned HTTP 503 with `Retry-After: 1`.
+
 ## Experiment design
 
 This run used Windows, Docker Desktop Linux containers (12 logical CPUs, 7.46 GiB VM memory) on an AMD Ryzen 5 5600H, Java 21, PostgreSQL 16 with temporary in-memory data storage, Redis 7 Alpine, and the default 128 MiB PostgreSQL shared buffers and the application's 10-connection Hikari pool per JVM. Two backend JVMs share one database and broker. Resource samples refer to the primary JVM container. The load generator and other containers share the same machine. Part of this run overlapped another isolated browser suite and advisory downloads.

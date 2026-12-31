@@ -22,12 +22,12 @@ When two buyers pick the same seat, PostgreSQL decides which reservation succeed
 
 | Local k6 scenario | Observed result |
 |---|---|
-| 100 virtual users reading catalogue, shows, seats and history | **1,850.5 requests/s** over 30.34 seconds, **6.9 ms p95** |
+| 100 virtual users reading catalogue, shows, seats and history | **1,802.3 requests/s**, **17.15 ms p95** on Spring Boot 4.1.4 |
 | 25 contenders requesting overlapping pairs | One pair booked, 24 conflicts, no partial holds |
 | 25 workers confirming and replaying one hold | 50 requests, one booking and one receipt identity |
 | Redis stopped, then restarted | 10 bookings with successful retries while offline, 10 live notifications in the recovery run |
 
-These [historical experiments](docs/performance.md) used Spring Boot 4.1.3 on one Docker Desktop host. k6 called the backend directly. The read loop shared a warmed account and paused 200 ms per four GETs. PostgreSQL used temporary memory-backed storage. The short runs establish local behavior only. Production capacity and throughput on the current build are unmeasured.
+The [earlier Spring Boot 4.1.3 run](docs/performance.md) measured 1,850.5 requests/s and 6.9 ms p95. Both runs used one Docker Desktop host. k6 called the backend directly. The read loop shared a warmed account and paused 200 ms per four GETs. PostgreSQL used temporary memory-backed storage. The short runs establish local behavior only. These runs cannot establish the cause of the latency increase or predict production capacity.
 
 ## Architecture
 
@@ -57,7 +57,7 @@ Expiry changes effective availability without a background write. Selecting a se
 
 | Layer | Responsibility |
 |---|---|
-| Java 21, Spring Boot 4.1.4 | REST, Spring Security, BCrypt passwords, signed JWTs and springdoc OpenAPI |
+| Java 21, Spring Boot 4.1.4 | REST, Spring Security, BCrypt passwords, signed JWTs via Nimbus JOSE and springdoc OpenAPI |
 | PostgreSQL 16, Spring Data JPA, Hibernate, Flyway | Inventory, row locks, booking constraints and versioned schema |
 | Redis 7, Spring WebSocket | Transient availability notifications |
 | React 19, TypeScript 5.9, Vite 7 | Seat selection, countdown, checkout recovery and ticket history |
@@ -132,4 +132,4 @@ The browser suite needs the frontend dependencies and [Edge or Chromium setup](d
 
 Checkout simulates a purchase. The local catalogue seeds sample shows with 80 seats each. Redis has no durable replay, so displayed availability can lag until REST reconciliation. The server rechecks each reservation.
 
-Production deployment is deferred. The [security review](docs/operations.md) records an unresolved JJWT advisory and PostgreSQL image findings involving gosu and libxml2. Recheck those findings before shared use. Longer tests with persistent storage and realistic network latency remain future work.
+Production deployment is deferred. The [security review](docs/operations.md) records the JJWT migration and remaining PostgreSQL image findings involving gosu and libxml2. Recheck those findings before shared use. Longer tests with persistent storage and realistic network latency remain future work.

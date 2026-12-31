@@ -23,7 +23,7 @@ The [SeatSync maintainer](https://github.com/kartikey-srivastav) continued the p
 ## Dependencies and redistributed materials
 
 - The [Maven Wrapper](../backend/.mvn/wrapper/) includes Apache Software Foundation licensing and attribution in the JAR's `META-INF/LICENSE` and `META-INF/NOTICE`. Keep the archive and its notices together.
-- The [Java build](../backend/pom.xml) resolves Spring Boot, Spring Security, Hibernate, PostgreSQL JDBC, Flyway, JJWT and other dependencies. The runtime includes Apache, BSD, MIT, Eclipse, LGPL and other license terms. Consult the resolved POMs and bundled notices for the exact versions and redistribution obligations.
+- The [Java build](../backend/pom.xml) resolves Spring Boot, Spring Security, Hibernate, PostgreSQL JDBC, Flyway, Spring Security OAuth2 JOSE, Nimbus JOSE JWT and other dependencies. The runtime includes Apache, BSD, MIT, Eclipse, LGPL and other license terms. Consult the resolved POMs and bundled notices for the exact versions and redistribution obligations.
 - The [frontend lockfile](../frontend/package-lock.json) records direct and transitive dependencies. The production JavaScript uses React, React DOM and Scheduler. Build tooling includes MPL-2.0 components and the CC-BY-4.0 [caniuse-lite dataset](https://github.com/browserslist/caniuse-lite). Preserve applicable notices when redistributing tooling or data.
 - Container images and verification tools, including Redis, PostgreSQL, Nginx, k6 and Trivy, have their own terms. Review the actual image contents and upstream notices when distributing binaries or images.
 

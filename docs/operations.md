@@ -36,11 +36,13 @@ This check supersedes the earlier Phase 7 package counts below. Recheck the reso
 | Vite 7.3.7 | Upgraded to 7.3.8. The previous development command exposed the server to the network. Both npm server scripts now use IPv4 loopback. Use 127.0.0.1 on port 5173 for development. [Vite advisory](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7) |
 | semver 6.3.1 | The Babel dependency now resolves to 6.3.2 through the npm lockfile. [Maintainer release](https://github.com/npm/node-semver/releases/tag/v6.3.2) |
 | Tomcat 11.0.27 | Spring Boot 4.1.4 manages 11.0.30, beyond the 11.0.29 fix. SeatSync does not use RewriteValve rules. [Tomcat security notices](https://tomcat.apache.org/security-11.html) |
-| jjwt-impl 0.12.6 | Temporary local-development risk acceptance proposed for GHSA-j78m-9g88-c867. No fixed release was listed. The latest available 0.13.0 is also affected. [JJWT advisory](https://github.com/advisories/GHSA-j78m-9g88-c867) |
+| jjwt-impl 0.12.6 | Removed all three JJWT dependencies. [GHSA-j78m-9g88-c867](https://github.com/advisories/GHSA-j78m-9g88-c867) affects releases through 0.13.0. No patched release was listed at review time. |
 
-The JJWT issue concerns memory exhaustion during encrypted token decompression. SeatSync issues compact signed tokens, supplies a verification key only and rejects five-part JWE, unsecured tokens with empty signatures and malformed segments before invoking the parser. Tests include a real encrypted token. This limits exposure in the current authentication path. The vulnerable library remains installed. Keep the OSV finding visible and re-evaluate before publication, when a patch ships or before adding token encryption or compression. The Maven advisory gate reports a failure while this match is present. No CI exclusion was added.
+Spring Boot manages Spring Security OAuth2 JOSE 7.1.4, which resolves Nimbus JOSE JWT 10.9.1. Only compact signed tokens are accepted. The configured secret pins HS256 for 32–47 bytes, HS384 for 48–63 bytes and HS512 for 64 or more bytes. This preserves the previous issuer's algorithm choice. Expiration is required, with zero grace. A separate compatibility check verified both directions with JJWT 0.12.6 at 32, 47, 48, 63, 64 and 80 bytes. Keep the same strong key across replicas. Never reuse the retired demo key found in early examples.
 
-The OSV batch check against 139 resolved Maven runtime entries and 160 frontend lockfile entries reported only this JJWT match. npm audit reported zero. Six additional lock entries describe bundled optional WebAssembly dependencies. PostgreSQL credentials remain local development defaults for existing volume compatibility. Changing POSTGRES_PASSWORD alone does not rotate an initialized role. Provision unique credentials separately for shared use. Never reuse the public demo signing key.
+OSV returned no matches for 139 Maven runtime coordinates. A second scan covered 179 Maven entries including tests and 160 versioned npm entries, also with no matches. Six other lock entries describe bundled optional WebAssembly components. npm audit reported zero. Archive scans complement these checks. They cannot prove absence of vulnerabilities.
+
+PostgreSQL credentials retain local development defaults for existing volume compatibility. Changing POSTGRES_PASSWORD alone does not rotate an initialized role. Provision unique credentials separately for shared use.
 
 Docker contexts allow only the build inputs needed by each service. The frontend, Redis and backend refresh Alpine packages during the build. Rebuild with fresh base layers and without cached package upgrade steps for periodic rescans. The Compose Redis service builds from the official Redis 7 Alpine base. The Java tests still use the stock disposable Redis image.
 
@@ -50,10 +52,28 @@ Trivy 0.69.3 used the 2026-12-31 vulnerability database to check Docker image ar
 |---|---:|---:|---|
 | Nginx 1.30 Alpine | 0 | 0 | 0 |
 | Redis 7 Alpine | 0 | 0 | 0 |
-| Java 21 application | 0 | 1 | JJWT only. The separate Alpine check found zero outstanding fixes across 73 packages. |
+| Java 21 application | 0 | 0 | 0 |
 | PostgreSQL 16.16 on Debian trixie | 2 | 115 | 228 medium, 158 low, 34 unknown |
 
-The refreshed PostgreSQL 16.16 base reduced the previous 44 fixable high/critical matches to 30. Those 30 are Go standard library findings in the upstream gosu helper, including CVE-2025-68121. Trivy listed no Debian fix for the critical libxml2 match CVE-2026-6653. Recheck newer supported PostgreSQL 16 images and their helper builds before shared deployment. Preserve database compatibility and verify backups before changing production images. Keep the local PostgreSQL port restricted to loopback. No production risk exception is implied.
+#### PostgreSQL image decision
+
+Trivy 0.69.3 scanned the following [official PostgreSQL](https://hub.docker.com/_/postgres) 16.16 Linux images against the same database. Counts are critical / high package matches. The last column counts matches with a listed fix across both layers.
+
+| Variant | OS packages | Go standard library in gosu | Fixable |
+|---|---:|---:|---:|
+| Debian trixie (retained) | 1 / 86 | 1 / 29 | 30 |
+| Debian bookworm | 3 / 103 | 1 / 29 | 30 |
+| Alpine 3.25 | 0 / 3 | 1 / 29 | 33 |
+
+Each variant passed Flyway V1–V4, Hibernate validation and a separate logical restore of a disposable booking. Checks covered show timestamps, history, two booked seats, 640.00 in total and decimal arithmetic. All used en_US.utf8. Trixie reported collation version 2.41, bookworm 2.36 and Alpine no version. Alpine changes libc and locale behavior. A logical restore of one fixture does not demonstrate safe reuse of an existing data directory or identical sort order. Stock trixie also lacked the Asia/Calcutta alias provided by this project's wrapper.
+
+Keep the current [supported major](https://www.postgresql.org/support/versioning/) and wrapper. Bookworm adds findings. Alpine reduces OS matches but retains the vulnerable helper, adds three fixable packages and needs a separate locale and migration review. Rebuild against maintained upstream images and verify backups before changing variants. Never substitute an unverified helper binary.
+
+**Open findings, no risk acceptance.** Review by 2027-01-14 or before public release or shared deployment, whichever comes first. Keep the database on loopback and the private Compose network, restrict SQL access and use unique credentials.
+
+- [CVE-2025-68121](https://pkg.go.dev/vuln/GO-2026-4337) affects Go TLS session resumption when CA settings change. Trivy identified Go 1.24.6 inside gosu. The image uses gosu to drop privileges at startup. No application TLS path through that helper was identified. This does not establish that all 30 matches are unreachable. Require an updated official build and rescan the embedded binary.
+- [CVE-2026-6653](https://security-tracker.debian.org/tracker/CVE-2026-6653) affects libxml2 parsing of crafted XML. SeatSync's JSON booking API has no XML import path. Database XML processing could still expose the library to SQL clients. Avoid untrusted XML inputs. Trivy listed no Debian fix. Rebuild and rescan once the distribution ships a fix.
+- The 86 remaining high OS matches also have no Trivy-listed fixes in this image. Review the complete scan before deployment and triage each affected component. The two critical cases above do not cover all package risks.
 
 To reproduce, build a fresh isolated stack, export each image with `docker image save` and run `trivy image --scanners vuln --input IMAGE.tar` with current vulnerability and Java databases. Retain all severities for the review. Run `npm audit` from frontend and follow the Maven inventory instructions below. The earlier results are historical.
 
@@ -73,7 +93,7 @@ The harness verifies HTTP 429 for an isolated burst of empty login forms after o
 Limits are local to one Nginx instance and independent of Redis. Expose only the gateway to clients in a shared deployment. Requests sent directly to the backend bypass gateway limits. Forwarding headers supplied by clients do not establish identity. Spring uses stateless bearer tokens with signature and expiry validation, BCrypt password hashes, configured browser origins and authenticated owner-scoped database lookups. CSRF protection depends on credentials being sent explicitly in Authorization. Reassess it if adopting cookies. React renders user-visible data as text. Existing tests cover foreign-owner operations, cross-session isolation, concurrent checkout and lost responses. TLS termination, secret rotation, restricted ingress, operational access, database backups and restore rehearsals remain deployment responsibilities.
 
 
-## Dependency review
+## Historical dependency review
 
 The original scan queried all 139 resolved runtime Maven coordinates. Five affected artifacts produced 18 package/advisory matches across 11 distinct GitHub-reviewed advisories. Four advisories were classified critical, five high and two moderate. The table lists the first fixed releases reported by OSV on the affected branches. The final parent manages embedded Tomcat 11.0.27, Jackson 3.1.8 and Jackson 2.21.8. The Jackson group IDs are `tools.jackson.core` for 3.x and `com.fasterxml.jackson.core` for 2.x. Tomcat uses `org.apache.tomcat.embed`.
 
@@ -96,7 +116,7 @@ OSV matched the installed versions in each listed package range. Package presenc
 The temporary individual version overrides were removed in favor of Spring Boot's patch parent. To repeat the scan, run `./mvnw dependency:list -DincludeScope=runtime -DoutputFile=target/phase7-runtime-dependencies.txt` in `backend`, then `node ../tools/maven-advisories.mjs`. Use `./mvnw dependency:tree -Dscope=runtime` for transitive ownership. OSV and npm cover their respective application package inventories. Full container OS advisory coverage requires a successful image scanner run.
 
 
-### Final scan scope
+### Historical scan scope
 
 The supported 4.1.3 parent resolved 139 runtime Maven coordinates. OSV returned zero package/advisory matches for that final inventory. The lockfile npm audit also returned zero advisories. Trivy's full image result remains unverified because its advisory database downloads did not complete. CI retains the independent image scan.
 
