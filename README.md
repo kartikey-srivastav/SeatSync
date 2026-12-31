@@ -4,7 +4,7 @@
 
 When two buyers pick the same seat, PostgreSQL decides which reservation succeeds. If the winner loses the confirmation response, a retry returns the original receipt.
 
-![Java 21](https://img.shields.io/badge/Java-21-33546B) ![Spring Boot 4.1.4](https://img.shields.io/badge/Spring_Boot-4.1.4-35784A) ![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791) ![React 19](https://img.shields.io/badge/React-19-126580)
+[![CI](https://github.com/kartikey-srivastav/SeatSync/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kartikey-srivastav/SeatSync/actions/workflows/ci.yml?query=branch%3Amain) ![Java 21](https://img.shields.io/badge/Java-21-33546B) ![Spring Boot 4.1.4](https://img.shields.io/badge/Spring_Boot-4.1.4-35784A) ![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791) ![React 19](https://img.shields.io/badge/React-19-126580)
 
 [![SeatSync seat map for The Last Horizon with D5 and D6 selected, other seats held or booked and the order total](docs/media/seatsync/seat-map.png)](docs/showcase.md)
 
@@ -72,10 +72,10 @@ Maintainer [kartikey-srivastav](https://github.com/kartikey-srivastav) extended 
 
 ## Quick start
 
-Use Git and Docker with Linux containers and Compose 2.24.4+. Keep loopback ports 8084, 8083 and 5433 free. Docker builds the Java and Node applications. Use `dev` while `main` trails it.
+Use Git and Docker with Linux containers and Compose 2.24.4+. Keep loopback ports 8084, 8083 and 5433 free. Docker builds the Java and Node applications.
 
 ```sh
-git clone --branch dev https://github.com/kartikey-srivastav/SeatSync.git
+git clone --branch main https://github.com/kartikey-srivastav/SeatSync.git
 cd SeatSync
 ```
 
@@ -130,6 +130,6 @@ The browser suite needs the frontend dependencies and [Edge or Chromium setup](d
 
 ## Limitations and next steps
 
-Checkout simulates a purchase. The local catalogue seeds sample shows with 80 seats each. Redis has no durable replay, so displayed availability can lag until REST reconciliation. The server rechecks each reservation.
+SeatSync is a local demonstration and engineering evaluation project. Checkout simulates a purchase. The local catalogue seeds sample shows with 80 seats each. Redis has no durable replay, so displayed availability can lag until REST reconciliation. The server rechecks each reservation.
 
 Production deployment is deferred. The [security review](docs/operations.md) records the JJWT migration and remaining PostgreSQL image findings involving gosu and libxml2. Recheck those findings before shared use. Longer tests with persistent storage and realistic network latency remain future work.
