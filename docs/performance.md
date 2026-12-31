@@ -17,7 +17,9 @@ This run used Windows, Docker Desktop Linux containers (12 logical CPUs, 7.46 Gi
 Raw per-run JSON, database checks, sampled pool waits, CPU, memory and the query plan are written under the ignored evidence directory. Operation rates use successful logical cycles, including shared-token replays. Booking creation is counted separately in PostgreSQL.
 
 
-## Final Spring Boot 4.1.3 and Alpine-patched runtime
+## Historical benchmark on Spring Boot 4.1.3 with Alpine updates
+
+These measurements predate the Spring Boot 4.1.4 upgrade. Running the command above exercises the checked-out version.
 
 All fourteen k6 stages passed. Durations include setup. Workload HTTP counts exclude setup. The operation rate counts complete cycles, including replays; the booking rate counts newly persisted receipts divided by elapsed test time. HTTP percentiles are milliseconds. A separate held-row check returned 503 with Retry-After 1.
 

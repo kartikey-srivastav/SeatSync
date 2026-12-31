@@ -4,7 +4,7 @@
 
 SeatSync continues [Digital Movie Ticket Portal by Sai Srinivas Patibandla](https://github.com/Sai-Srinivas-P/DIGITAL-MOVIE-TICKET-PORTAL/tree/0aceb48bf524d65c86faf4eab5cbe63124b014fa). The inherited history ends at `0aceb48`. Both original MIT copyright notices are preserved in [LICENSE](../LICENSE) and [LICENSE.md](../LICENSE.md).
 
-The upstream application included the movie catalogue and sample films, React booking UI, Spring authentication, MySQL migrations, seat locking, holds, confirmations, ticket history and initial tests. The [marquee](media/theater-marquee.svg) and [cinema gallery](media/cinema-showcase.svg) are archived upstream illustrations. They depict the earlier project identity.
+The upstream application included the movie catalogue and sample films, React booking UI, Spring authentication, MySQL migrations, ordered seat locking, five-minute holds, confirmations, ticket history and initial tests. The [marquee](media/theater-marquee.svg) and [cinema gallery](media/cinema-showcase.svg) are archived upstream illustrations. They depict the earlier project identity.
 
 ## SeatSync development
 
@@ -18,6 +18,7 @@ The [SeatSync maintainer](https://github.com/kartikey-srivastav) continued the p
 | `ddc7ea8` | Revised checkout UI, reservation recovery and browser regression tests |
 | `2bfc072` | Isolated load experiments, observability and security checks |
 | `749142f` | Dependency remediation, authentication checks and container updates |
+| `cf114ec` | SeatSync branding, repository hygiene and upstream attribution |
 
 ## Dependencies and redistributed materials
 
