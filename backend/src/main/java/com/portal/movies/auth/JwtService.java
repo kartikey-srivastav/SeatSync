@@ -41,6 +41,12 @@ public class JwtService {
     }
 
     public Long parseUserId(String token) {
+        // A compact signed JWT has three parts. Reject five-part JWE before invoking JJWT.
+        int first = token.indexOf('.');
+        int second = token.indexOf('.', first + 1);
+        if (first <= 0 || second <= first + 1 || second == token.length() - 1 || token.lastIndexOf('.') != second) {
+            throw new IllegalArgumentException("Expected a compact signed token");
+        }
         Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
         if (claims.getExpiration() == null) throw new IllegalArgumentException("Missing expiration");
         return Long.valueOf(claims.getSubject());

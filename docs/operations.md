@@ -27,6 +27,38 @@ Readiness includes PostgreSQL. Redis downtime degrades live updates. The UI fall
 
 ## Security review
 
+### Publication check on 2026-12-31
+
+This check supersedes the earlier Phase 7 package counts below. Recheck the resolved versions before publishing. Advisory data and Docker tags change over time.
+
+| Package | Decision and evidence |
+|---|---|
+| Vite 7.3.7 | Upgraded to 7.3.8. The previous development command exposed the server to the network. Both npm server scripts now use IPv4 loopback. Use 127.0.0.1 on port 5173 for development. [Vite advisory](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7) |
+| semver 6.3.1 | The Babel dependency now resolves to 6.3.2 through the npm lockfile. [Maintainer release](https://github.com/npm/node-semver/releases/tag/v6.3.2) |
+| Tomcat 11.0.27 | Spring Boot 4.1.4 manages 11.0.30, beyond the 11.0.29 fix. SeatSync does not use RewriteValve rules. [Tomcat security notices](https://tomcat.apache.org/security-11.html) |
+| jjwt-impl 0.12.6 | Temporary local-development risk acceptance proposed for GHSA-j78m-9g88-c867. No fixed release was listed. The latest available 0.13.0 is also affected. [JJWT advisory](https://github.com/advisories/GHSA-j78m-9g88-c867) |
+
+The JJWT issue concerns memory exhaustion during encrypted token decompression. SeatSync issues compact signed tokens, supplies a verification key only and rejects five-part JWE, unsecured tokens with empty signatures and malformed segments before invoking the parser. Tests include a real encrypted token. This limits exposure in the current authentication path. The vulnerable library remains installed. Keep the OSV finding visible and re-evaluate before publication, when a patch ships or before adding token encryption or compression. The Maven advisory gate reports a failure while this match is present. No CI exclusion was added.
+
+The OSV batch check against 139 resolved Maven runtime entries and 160 frontend lockfile entries reported only this JJWT match. npm audit reported zero. Six additional lock entries describe bundled optional WebAssembly dependencies. PostgreSQL credentials remain local development defaults for existing volume compatibility. Changing POSTGRES_PASSWORD alone does not rotate an initialized role. Provision unique credentials separately for shared use. Never reuse the public demo signing key.
+
+Docker contexts allow only the build inputs needed by each service. The frontend, Redis and backend refresh Alpine packages during the build. Rebuild with fresh base layers and without cached package upgrade steps for periodic rescans. The Compose Redis service builds from the official Redis 7 Alpine base. The Java tests still use the stock disposable Redis image.
+
+Trivy 0.69.3 used the 2026-12-31 vulnerability database to check Docker image archives. Counts below are package matches for the isolated builds. They do not measure reachable vulnerabilities. Trivy identified Alpine packages in the Nginx and Redis images, so those rows do not establish coverage of every manually installed binary.
+
+| Runtime | Critical | High | Other matches |
+|---|---:|---:|---|
+| Nginx 1.30 Alpine | 0 | 0 | 0 |
+| Redis 7 Alpine | 0 | 0 | 0 |
+| Java 21 application | 0 | 1 | JJWT only. The separate Alpine check found zero outstanding fixes across 73 packages. |
+| PostgreSQL 16.16 on Debian trixie | 2 | 115 | 228 medium, 158 low, 34 unknown |
+
+The refreshed PostgreSQL 16.16 base reduced the previous 44 fixable high/critical matches to 30. Those 30 are Go standard library findings in the upstream gosu helper, including CVE-2025-68121. Trivy listed no Debian fix for the critical libxml2 match CVE-2026-6653. Recheck newer supported PostgreSQL 16 images and their helper builds before shared deployment. Preserve database compatibility and verify backups before changing production images. Keep the local PostgreSQL port restricted to loopback. No production risk exception is implied.
+
+To reproduce, build a fresh isolated stack, export each image with `docker image save` and run `trivy image --scanners vuln --input IMAGE.tar` with current vulnerability and Java databases. Retain all severities for the review. Run `npm audit` from frontend and follow the Maven inventory instructions below. The earlier results are historical.
+
+### Historical Phase 7 review
+
 | Severity | Finding and action |
 |---|---|
 | P1 | A public signing key was the application fallback. Set a unique Base64 key of at least 32 random bytes in the environment. Startup rejects the retired demo key even in an existing environment file. Generate one new key, store it securely, update every replica and recreate the backend containers together. Users sign in again. Historical bookings remain in PostgreSQL. |

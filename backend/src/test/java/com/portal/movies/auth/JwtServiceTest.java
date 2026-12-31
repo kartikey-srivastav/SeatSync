@@ -23,6 +23,23 @@ class JwtServiceTest {
         assertThrows(io.jsonwebtoken.security.WeakKeyException.class, () -> new JwtService("YQ==", 5));
     }
 
+    @Test void rejectsUnsignedEncryptedAndMalformedTokensBeforeParsing() {
+        var service = new JwtService(secret, 5);
+        String unsigned = Jwts.builder().subject("42").compact();
+        String encrypted = Jwts.builder().subject("42")
+                .encryptWith(Jwts.ENC.A256GCM.key().build(), Jwts.ENC.A256GCM).compact();
+        for (String token : java.util.List.of(unsigned, encrypted, "", "a.b", "a..b", "a.b.c.d")) {
+            assertThrows(IllegalArgumentException.class, () -> service.parseUserId(token));
+        }
+    }
+
+    @Test void enforcesMinimumKeySize() {
+        assertThrows(io.jsonwebtoken.security.WeakKeyException.class, () -> new JwtService("", 5));
+        assertThrows(io.jsonwebtoken.security.WeakKeyException.class,
+                () -> new JwtService(Encoders.BASE64.encode(new byte[31]), 5));
+        assertDoesNotThrow(() -> new JwtService(secret, 5));
+    }
+
     @Test void requiresAnExpirationOnSignedTokens() {
         var key = Jwts.SIG.HS256.key().build();
         var service = new JwtService(Encoders.BASE64.encode(key.getEncoded()), 5);

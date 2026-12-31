@@ -1,7 +1,7 @@
 name: seatsync-postgres
 services:
   redis:
-    image: redis:7-alpine
+    build: ./redis
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

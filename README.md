@@ -7,7 +7,7 @@
 
 [![CI](https://github.com/kartikey-srivastav/SeatSync/actions/workflows/ci.yml/badge.svg)](https://github.com/kartikey-srivastav/SeatSync/actions/workflows/ci.yml)
 ![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.3-6DB33F?logo=springboot&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.4-6DB33F?logo=springboot&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4479A1?logo=postgresql&logoColor=white)
@@ -84,7 +84,7 @@ This gallery illustrates the original upstream cinema interface. SeatSync retain
 | Layer | Technology |
 |---|---|
 | Language/runtime | Java 21 |
-| Backend | Spring Boot 4.1.3, Spring Web MVC, Spring Security, JWT, Spring Data JPA, Hibernate |
+| Backend | Spring Boot 4.1.4, Spring Web MVC, Spring Security, JWT, Spring Data JPA, Hibernate |
 | Database | PostgreSQL 16 |
 | Live availability | Spring WebSocket and Redis 7 Pub/Sub |
 | Database migrations | Flyway |
@@ -294,7 +294,7 @@ npm ci
 npm run dev
 ```
 
-Open the Vite development URL shown in the terminal, normally [http://localhost:5173](http://localhost:5173). The Vite configuration proxies `/api`, `/swagger-ui`, and `/v3/api-docs` to the backend on port `8083`.
+Open the Vite development URL shown in the terminal, normally [http://127.0.0.1:5173](http://127.0.0.1:5173). The Vite configuration proxies `/ws`, `/api`, `/swagger-ui`, and `/v3/api-docs` to the backend on port `8083`.
 
 ### Production-style frontend build
 
@@ -324,7 +324,7 @@ Showtimes are cinema-local wall times in `Asia/Kolkata`. Hold expiries and booki
 
 The backend also supports `SERVER_PORT`, `DB_URL`, `DB_USERNAME`, and `JWT_EXPIRATION_MINUTES`.
 
-**Never commit `.env` or real credentials.** `.env` is ignored by Git; commit `.env.example` only. The checked-in defaults are deliberately for local demonstration, not production. For a new secret, generate at least 32 random bytes and Base64-encode them; for example, with Node.js:
+**Never commit `.env` or real credentials.** `.env` is ignored by Git; commit `.env.example` only. The checked-in defaults are deliberately for local demonstration, not production. The original demo signing key is rejected, including in older local environment files. For a new secret, generate at least 32 random bytes and Base64-encode them; for example, with Node.js:
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
@@ -462,7 +462,7 @@ Use `docker compose restart` to restart services with their existing data.
 This repository is intended for local use and technical demonstration.
 
 - Default secrets are development-only; rotate them before sharing an environment.
-- The Compose ports bind to localhost by default.
+- The Compose ports and Vite development and preview servers bind to loopback by default. Keep Vite private. Use the Nginx image for the packaged frontend.
 - Checkout is simulated: there is no payment gateway, card handling, or refund workflow.
 - There is no admin dashboard for managing movies or showtimes; the sample catalogue is supplied through Flyway and the demo schedule seeder.
 - Email notifications and QR-code tickets are not implemented.
