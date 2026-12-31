@@ -1,12 +1,23 @@
 import assert from 'node:assert/strict'
+import {request} from 'node:http'
 import {randomUUID} from 'node:crypto'
 
 // Called only after the harness has created and inspected its fresh frontend port.
 export async function checkAuthLimit(origin) {
-  const statuses=await Promise.all(Array.from({length:32},async ()=>{
-    const response=await fetch(origin+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
-    return response.status
-  }))
+  // Earlier gateway checks can leave pooled connections idle throughout the
+  // five-minute expiry test. Each probe needs a fresh socket, with no retries.
+  const statuses=await Promise.all(Array.from({length:32},()=>new Promise((resolve,reject)=>{
+    const req=request(origin+'/api/auth/login',{
+      method:'POST',agent:false,signal:AbortSignal.timeout(15000),
+      headers:{'Content-Type':'application/json','Content-Length':2}
+    },response=>{
+      response.on('error',reject)
+      response.on('end',()=>resolve(response.statusCode))
+      response.resume()
+    })
+    req.on('error',reject)
+    req.end('{}')
+  })))
   assert.ok(statuses.includes(429),'Expected the gateway to bound a login burst')
   assert.ok(statuses.every(s=>s===400 || s===429),'Expected validation or gateway rate limit')
 }
