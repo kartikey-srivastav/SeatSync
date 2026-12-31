@@ -2,7 +2,7 @@ package com.portal.movies.auth;
 
 import com.portal.movies.domain.AppUser;
 import com.portal.movies.repository.AppUserRepository;
-import io.jsonwebtoken.JwtException;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.dao.DataAccessException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

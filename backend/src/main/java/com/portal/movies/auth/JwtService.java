@@ -1,12 +1,21 @@
 package com.portal.movies.auth;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import java.time.Duration;
+import java.util.regex.Pattern;
+import javax.crypto.spec.SecretKeySpec;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.HexFormat;
-import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import javax.crypto.SecretKey;
@@ -15,7 +24,10 @@ import java.util.Date;
 
 @Service
 public class JwtService {
+    private static final Pattern COMPACT = Pattern.compile("[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+");
     private final SecretKey key;
+    private final MacAlgorithm algorithm;
+    private final NimbusJwtDecoder decoder;
     private final long expirationMinutes;
 
     public JwtService(@Value("${app.jwt.secret}") String base64Secret,
@@ -29,26 +41,38 @@ public class JwtService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
-        this.key = Keys.hmacShaKeyFor(decoded);
+        if (decoded.length < 32) throw new IllegalArgumentException("JWT_SECRET requires at least 32 random bytes");
+        // Match the previous issuer's choice for each configured key, never the incoming header.
+        algorithm = decoded.length >= 64 ? MacAlgorithm.HS512 :
+                decoded.length >= 48 ? MacAlgorithm.HS384 : MacAlgorithm.HS256;
+        key = new SecretKeySpec(decoded, "HmacSHA" + algorithm.getName().substring(2));
+        decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(algorithm).build();
+        decoder.setJwtValidator(new JwtTimestampValidator(Duration.ZERO));
         this.expirationMinutes = expirationMinutes;
     }
 
     public String issue(Long userId) {
         Instant now = Instant.now();
-        return Jwts.builder().subject(userId.toString())
-                .issuedAt(Date.from(now)).expiration(Date.from(now.plusSeconds(expirationMinutes * 60)))
-                .signWith(key).compact();
+        var claims = new JWTClaimsSet.Builder().subject(userId.toString())
+                .issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(expirationMinutes * 60)))
+                .build();
+        var token = new SignedJWT(new JWSHeader(JWSAlgorithm.parse(algorithm.getName())), claims);
+        try {
+            token.sign(new MACSigner(key));
+            return token.serialize();
+        } catch (JOSEException ex) {
+            throw new IllegalStateException("JWT signing failed", ex);
+        }
     }
 
     public Long parseUserId(String token) {
-        // A compact signed JWT has three parts. Reject five-part JWE before invoking JJWT.
-        int first = token.indexOf('.');
-        int second = token.indexOf('.', first + 1);
-        if (first <= 0 || second <= first + 1 || second == token.length() - 1 || token.lastIndexOf('.') != second) {
+        if (token == null || !COMPACT.matcher(token).matches()) {
             throw new IllegalArgumentException("Expected a compact signed token");
         }
-        Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
-        if (claims.getExpiration() == null) throw new IllegalArgumentException("Missing expiration");
-        return Long.valueOf(claims.getSubject());
+        var jwt = decoder.decode(token);
+        if (jwt.getExpiresAt() == null || !Instant.now().isBefore(jwt.getExpiresAt())) {
+            throw new IllegalArgumentException("Missing or expired deadline");
+        }
+        return Long.valueOf(jwt.getSubject());
     }
 }
