@@ -1,8 +1,10 @@
 # SeatSync
 
-**Concurrent Movie Ticket Booking System**
+**Movie ticket booking with real-time seat availability and recoverable checkout**
 
-When two buyers pick the same seat, PostgreSQL decides which reservation succeeds. If the winner loses the confirmation response, a retry returns the original receipt.
+SeatSync lets moviegoers browse showtimes, reserve up to eight seats together and retrieve tickets after checkout. A five-minute hold survives a page reload. If the confirmation response gets lost, retrying returns the same receipt.
+
+In a local concurrency test, **25 buyers requested overlapping seat pairs. One booked, 24 received conflicts and no one was left with a partial reservation.** [See the experiment](docs/performance.md).
 
 [![CI](https://github.com/kartikey-srivastav/SeatSync/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kartikey-srivastav/SeatSync/actions/workflows/ci.yml?query=branch%3Amain) ![Java 21](https://img.shields.io/badge/Java-21-33546B) ![Spring Boot 4.1.4](https://img.shields.io/badge/Spring_Boot-4.1.4-35784A) ![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791) ![React 19](https://img.shields.io/badge/React-19-126580)
 
@@ -27,7 +29,7 @@ When two buyers pick the same seat, PostgreSQL decides which reservation succeed
 | 25 workers confirming and replaying one hold | 50 requests, one booking and one receipt identity |
 | Redis stopped, then restarted | 10 bookings with successful retries while offline, 10 live notifications in the recovery run |
 
-The [earlier Spring Boot 4.1.3 run](docs/performance.md) measured 1,850.5 requests/s and 6.9 ms p95. Both runs used one Docker Desktop host. k6 called the backend directly. The read loop shared a warmed account and paused 200 ms per four GETs. PostgreSQL used temporary memory-backed storage. The short runs establish local behavior only. These runs cannot establish the cause of the latency increase or predict production capacity.
+All 14 stages passed with no inconsistent bookings or residual holds. The read test used a warmed account and paused 200 ms between groups of four requests. k6 called the backend directly on one Docker Desktop host with PostgreSQL on memory-backed storage. These figures describe local test conditions only. [Full results and comparison with the earlier run](docs/performance.md).
 
 ## Architecture
 
@@ -64,11 +66,13 @@ Expiry changes effective availability without a background write. Selecting a se
 | Docker Compose, Nginx, Actuator, Micrometer | Local services, routing, health, metrics and structured logs |
 | JUnit, Testcontainers, Node test runner, Playwright, k6 | Integration, browser, concurrency and failure tests |
 
-## Engineering contributions
+## Checkout in the browser
 
-SeatSync builds on Sai Srinivas Patibandla's [Digital Movie Ticket Portal](https://github.com/Sai-Srinivas-P/DIGITAL-MOVIE-TICKET-PORTAL/tree/0aceb48bf524d65c86faf4eab5cbe63124b014fa). The upstream project supplied the React catalogue, authentication, MySQL schema, ordered transactional row locking, five-minute holds, confirmation and history.
+| Resume a reservation | Retrieve a ticket |
+|:---:|:---:|
+| [![Two separate seat groups available to resume after reload](docs/media/seatsync/recovery.png)](docs/media/seatsync/recovery.png) | [![Confirmed booking and receipt for The Last Horizon](docs/media/seatsync/confirmation.png)](docs/media/seatsync/confirmation.png) |
 
-Maintainer [kartikey-srivastav](https://github.com/kartikey-srivastav) extended that foundation with the PostgreSQL migration, lock timeouts, show-start checks, idempotent confirmation and hold recovery, cross-instance notifications, a responsive checkout UI, load experiments and operational safeguards. See [commit history and acknowledgements](docs/acknowledgements.md) and both MIT notices in [LICENSE](LICENSE) and [LICENSE.md](LICENSE.md).
+The [desktop and mobile walkthrough](docs/showcase.md) shows how a second browser responds when another buyer reserves the same seats.
 
 ## Quick start
 
@@ -133,3 +137,7 @@ The browser suite needs the frontend dependencies and [Edge or Chromium setup](d
 SeatSync is a local demonstration and engineering evaluation project. Checkout simulates a purchase. The local catalogue seeds sample shows with 80 seats each. Redis has no durable replay, so displayed availability can lag until REST reconciliation. The server rechecks each reservation.
 
 Production deployment is deferred. The [security review](docs/operations.md) records the JJWT migration and remaining PostgreSQL image findings involving gosu and libxml2. Recheck those findings before shared use. Longer tests with persistent storage and realistic network latency remain future work.
+
+## Attribution
+
+See the [project history and contributions](docs/acknowledgements.md) and the [original MIT licence notices](docs/THIRD_PARTY_NOTICES.md).
